@@ -62,6 +62,7 @@ export function useUpdateUserPreferences() {
     onSettled: () => {
       if (typeof navigator === "undefined" || navigator.onLine) {
         queryClient.invalidateQueries({ queryKey: USER_PREFERENCES_QUERY_KEY });
+        queryClient.invalidateQueries({ queryKey: ["daily-log"] });
       }
     },
   });

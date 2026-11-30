@@ -1,28 +1,47 @@
-import { addDays, endOfDay, format, startOfDay, subDays } from "date-fns";
-import { NextResponse } from "next/server";
-import { handleApiError, requireAuth } from "@/lib/api-helpers";
+import {
+  addDays,
+  endOfDay,
+  format,
+  parseISO,
+  startOfDay,
+  subDays,
+} from "date-fns";
+import { NextResponse, type NextRequest } from "next/server";
+import {
+  getTodayDateString,
+  handleApiError,
+  requireAuth,
+} from "@/lib/api-helpers";
+import { isWorkoutLogged } from "@/lib/fitness-utils";
+import { isValidDateStr } from "@/lib/study-utils";
 import { DailyLog } from "@/models/DailyLog";
 import { StudyItem } from "@/models/StudyItem";
+import { StudyTrack } from "@/models/StudyTrack";
 import { WorkTask } from "@/models/WorkTask";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const { userId, user, errorResponse } = await requireAuth();
     if (errorResponse) return errorResponse;
 
-    const now = new Date();
-    const windowStartDate = subDays(now, 6);
+    const todayParam =
+      request.nextUrl.searchParams.get("today") ??
+      request.nextUrl.searchParams.get("localDate");
+    const endDate = isValidDateStr(todayParam)
+      ? todayParam
+      : getTodayDateString();
+    const endDateObj = parseISO(endDate);
+    const windowStartDate = subDays(endDateObj, 6);
     const startDate = format(windowStartDate, "yyyy-MM-dd");
-    const endDate = format(now, "yyyy-MM-dd");
     const windowStartTs = startOfDay(windowStartDate);
-    const windowEndTs = endOfDay(now);
+    const windowEndTs = endOfDay(endDateObj);
 
     const days: string[] = [];
     for (let i = 0; i < 7; i++) {
       days.push(format(addDays(windowStartDate, i), "yyyy-MM-dd"));
     }
 
-    const [workTasks, studyItems, dailyLogs, baselineWeightLog] =
+    const [workTasks, studyItems, studyTracks, dailyLogs, baselineWeightLog] =
       await Promise.all([
         WorkTask.find({
           userId,
@@ -34,6 +53,7 @@ export async function GET() {
           .sort({ completedAt: -1, updatedAt: -1 })
           .lean(),
         StudyItem.find({ userId }).lean(),
+        StudyTrack.find({ userId }).lean(),
         DailyLog.find({
           userId,
           date: { $gte: startDate, $lte: endDate },
@@ -56,17 +76,38 @@ export async function GET() {
       0
     );
 
-    // Study reviews in the 7-day window + category breakdown
+    // Study completions + reviews in the 7-day window (100% consistent with heatmap)
+    const trackNamesById = new Map(
+      studyTracks.map((t) => [String(t._id), t.name])
+    );
     const categoryCounts = new Map<string, number>();
     let totalReviews = 0;
 
     for (const item of studyItems) {
-      const cat = item.category?.trim() || "General";
+      const trackName = item.trackId
+        ? trackNamesById.get(String(item.trackId))
+        : undefined;
+      const groupLabel = trackName || item.category?.trim() || "General";
+
+      if (
+        isValidDateStr(item.completedDate) &&
+        item.completedDate >= startDate &&
+        item.completedDate <= endDate
+      ) {
+        totalReviews += 1;
+        categoryCounts.set(groupLabel, (categoryCounts.get(groupLabel) ?? 0) + 1);
+      }
+
       for (const entry of item.reviewHistory ?? []) {
-        const entryDate = format(new Date(entry.date), "yyyy-MM-dd");
+        const entryDate = isValidDateStr(entry.dateStr)
+          ? entry.dateStr
+          : format(new Date(entry.date), "yyyy-MM-dd");
         if (entryDate >= startDate && entryDate <= endDate) {
           totalReviews += 1;
-          categoryCounts.set(cat, (categoryCounts.get(cat) ?? 0) + 1);
+          categoryCounts.set(
+            groupLabel,
+            (categoryCounts.get(groupLabel) ?? 0) + 1
+          );
         }
       }
     }
@@ -92,9 +133,7 @@ export async function GET() {
 
     const dailyBreakdown = days.map((dateStr) => {
       const log = logsByDate.get(dateStr);
-      const hasWorkout = Boolean(
-        log?.workout?.exercises?.length || log?.workout?.splitName?.trim()
-      );
+      const hasWorkout = isWorkoutLogged(log?.workout);
       if (hasWorkout) workoutsLogged += 1;
 
       if (typeof log?.energyRating === "number") {

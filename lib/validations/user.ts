@@ -13,6 +13,11 @@ export const userPreferencesSchema = z.object({
     .array(z.string().trim().min(1).max(100))
     .max(20)
     .optional(),
+  showMacroBars: z.boolean().optional(),
+  workoutSplits: z
+    .array(z.string().trim().min(1).max(60))
+    .max(20)
+    .optional(),
 });
 
 export const updateUserPreferencesSchema = userPreferencesSchema.refine(

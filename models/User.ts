@@ -1,4 +1,8 @@
 import { Schema, model, models, type Document, type Model } from "mongoose";
+import {
+  DEFAULT_NON_NEGOTIABLES,
+  DEFAULT_WORKOUT_SPLITS,
+} from "@/lib/fitness-utils";
 
 export const CONTEXT_MODES = ["normal", "crunch", "travel", "rest"] as const;
 export type ContextMode = (typeof CONTEXT_MODES)[number];
@@ -10,6 +14,8 @@ export interface IUserPreferences {
   dailyProteinTarget?: number | null;
   defaultTimerMinutes: number;
   nonNegotiables: string[];
+  showMacroBars: boolean;
+  workoutSplits: string[];
 }
 
 export interface IUser extends Document {
@@ -46,7 +52,15 @@ const UserPreferencesSchema = new Schema<IUserPreferences>(
     },
     nonNegotiables: {
       type: [String],
-      default: ["Workout", "Creatine", "Protein Target", "3L Water"],
+      default: [...DEFAULT_NON_NEGOTIABLES],
+    },
+    showMacroBars: {
+      type: Boolean,
+      default: true,
+    },
+    workoutSplits: {
+      type: [String],
+      default: [...DEFAULT_WORKOUT_SPLITS],
     },
   },
   { _id: false }
@@ -73,7 +87,9 @@ const UserSchema = new Schema<IUser>(
       default: () => ({
         contextMode: "normal",
         defaultTimerMinutes: 50,
-        nonNegotiables: ["Workout", "Creatine", "Protein Target", "3L Water"],
+        nonNegotiables: [...DEFAULT_NON_NEGOTIABLES],
+        showMacroBars: true,
+        workoutSplits: [...DEFAULT_WORKOUT_SPLITS],
       }),
     },
   },

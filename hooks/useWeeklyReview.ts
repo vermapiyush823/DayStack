@@ -1,5 +1,6 @@
 "use client";
 
+import { format } from "date-fns";
 import { useQuery } from "@tanstack/react-query";
 import { fetchJson } from "@/lib/fetch-json";
 import type { WorkTaskDTO } from "./useWorkTasks";
@@ -43,6 +44,11 @@ export const WEEKLY_REVIEW_QUERY_KEY = ["weekly-review"] as const;
 export function useWeeklyReview() {
   return useQuery({
     queryKey: WEEKLY_REVIEW_QUERY_KEY,
-    queryFn: () => fetchJson<WeeklyReviewResponse>("/api/review/weekly"),
+    queryFn: () => {
+      const today = format(new Date(), "yyyy-MM-dd");
+      return fetchJson<WeeklyReviewResponse>(
+        `/api/review/weekly?today=${encodeURIComponent(today)}`
+      );
+    },
   });
 }

@@ -4,10 +4,12 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 export type TimerMode = "focus" | "break";
+export type TimerTargetType = "work" | "study";
 
 interface TimerState {
   activeTaskId: string | null;
   activeTaskTitle: string | null;
+  activeTargetType: TimerTargetType;
   durationMinutes: number;
   remainingSeconds: number;
   isRunning: boolean;
@@ -17,7 +19,8 @@ interface TimerState {
   startFocusSession: (
     taskId: string | null,
     taskTitle: string | null,
-    durationMinutes?: number
+    durationMinutes?: number,
+    targetType?: TimerTargetType
   ) => void;
   toggleRunning: () => void;
   pauseTimer: () => void;
@@ -36,13 +39,14 @@ export const useTimerStore = create<TimerState>()(
     (set, get) => ({
       activeTaskId: null,
       activeTaskTitle: null,
+      activeTargetType: "work",
       durationMinutes: DEFAULT_FOCUS_MINUTES,
       remainingSeconds: DEFAULT_FOCUS_MINUTES * 60,
       isRunning: false,
       mode: "focus",
       afterHoursDate: null,
 
-      startFocusSession: (taskId, taskTitle, durationMinutes) => {
+      startFocusSession: (taskId, taskTitle, durationMinutes, targetType = "work") => {
         const mins = Math.max(
           1,
           durationMinutes ?? get().durationMinutes ?? DEFAULT_FOCUS_MINUTES
@@ -50,6 +54,7 @@ export const useTimerStore = create<TimerState>()(
         set({
           activeTaskId: taskId,
           activeTaskTitle: taskTitle,
+          activeTargetType: targetType,
           durationMinutes: mins,
           remainingSeconds: mins * 60,
           isRunning: true,
@@ -103,6 +108,7 @@ export const useTimerStore = create<TimerState>()(
         set({
           activeTaskId: null,
           activeTaskTitle: null,
+          activeTargetType: "work",
           durationMinutes: defaultFocusMinutes,
           remainingSeconds: defaultFocusMinutes * 60,
           isRunning: false,
@@ -119,6 +125,7 @@ export const useTimerStore = create<TimerState>()(
       partialize: (state) => ({
         activeTaskId: state.activeTaskId,
         activeTaskTitle: state.activeTaskTitle,
+        activeTargetType: state.activeTargetType,
         durationMinutes: state.durationMinutes,
         remainingSeconds: state.remainingSeconds,
         isRunning: state.isRunning,

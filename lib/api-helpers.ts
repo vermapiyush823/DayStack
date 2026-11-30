@@ -4,6 +4,10 @@ import { unstable_rethrow } from "next/navigation";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { auth } from "@/auth";
+import {
+  DEFAULT_NON_NEGOTIABLES,
+  DEFAULT_WORKOUT_SPLITS,
+} from "@/lib/fitness-utils";
 import { connectDB } from "@/lib/mongodb";
 import { User, type IUser, type IUserPreferences } from "@/models/User";
 
@@ -13,7 +17,9 @@ const DEFAULT_PREFERENCES: IUserPreferences = {
   dailyCalorieTarget: 2400,
   dailyProteinTarget: 160,
   defaultTimerMinutes: 50,
-  nonNegotiables: ["Workout", "Creatine", "Protein Target", "3L Water"],
+  nonNegotiables: [...DEFAULT_NON_NEGOTIABLES],
+  showMacroBars: true,
+  workoutSplits: [...DEFAULT_WORKOUT_SPLITS],
 };
 
 type RequireAuthResult =

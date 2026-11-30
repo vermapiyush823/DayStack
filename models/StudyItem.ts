@@ -6,17 +6,32 @@ import {
   type Model,
   type Types,
 } from "mongoose";
+import {
+  STUDY_CONFIDENCES,
+  STUDY_ITEM_STATUSES,
+  STUDY_ITEM_TYPES,
+  type StudyConfidence,
+  type StudyItemStatus,
+  type StudyItemType,
+} from "@/lib/study-utils";
 
-export const STUDY_CONFIDENCES = [
-  "hard",
-  "medium",
-  "easy",
-  "mastered",
-] as const;
-export type StudyConfidence = (typeof STUDY_CONFIDENCES)[number];
+export {
+  STUDY_CONFIDENCES,
+  STUDY_ITEM_TYPES,
+  STUDY_ITEM_STATUSES,
+  type StudyConfidence,
+  type StudyItemType,
+  type StudyItemStatus,
+};
+
+export interface IStudyLink {
+  title: string;
+  url: string;
+}
 
 export interface IStudyReviewEntry {
   date: Date;
+  dateStr?: string;
   confidence: StudyConfidence;
 }
 
@@ -28,16 +43,45 @@ export interface IStudyItem extends Document {
   notes?: string;
   confidence: StudyConfidence;
   nextReviewDate?: string;
+  trackId: Types.ObjectId | null;
+  type: StudyItemType;
+  status: StudyItemStatus;
+  scheduledDate: string | null;
+  completedDate: string | null;
+  spacedRepetition: boolean;
+  recallPrompt: string;
+  links: IStudyLink[];
+  focusedMinutes: number;
   reviewHistory: IStudyReviewEntry[];
   createdAt: Date;
   updatedAt: Date;
 }
+
+const StudyLinkSchema = new Schema<IStudyLink>(
+  {
+    title: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+    url: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+  },
+  { _id: false }
+);
 
 const StudyReviewEntrySchema = new Schema<IStudyReviewEntry>(
   {
     date: {
       type: Date,
       required: true,
+    },
+    dateStr: {
+      type: String,
+      match: /^\d{4}-\d{2}-\d{2}$/,
     },
     confidence: {
       type: String,
@@ -83,6 +127,48 @@ const StudyItemSchema = new Schema<IStudyItem>(
       index: true,
       match: /^\d{4}-\d{2}-\d{2}$/,
     },
+    trackId: {
+      type: Schema.Types.ObjectId,
+      ref: "StudyTrack",
+      default: null,
+      index: true,
+    },
+    type: {
+      type: String,
+      enum: STUDY_ITEM_TYPES,
+      default: "concept",
+    },
+    status: {
+      type: String,
+      enum: STUDY_ITEM_STATUSES,
+      default: "backlog",
+      index: true,
+    },
+    scheduledDate: {
+      type: String,
+      default: null,
+    },
+    completedDate: {
+      type: String,
+      default: null,
+      index: true,
+    },
+    spacedRepetition: {
+      type: Boolean,
+      default: false,
+    },
+    recallPrompt: {
+      type: String,
+      default: "",
+    },
+    links: {
+      type: [StudyLinkSchema],
+      default: [],
+    },
+    focusedMinutes: {
+      type: Number,
+      default: 0,
+    },
     reviewHistory: {
       type: [StudyReviewEntrySchema],
       default: [],
@@ -94,6 +180,8 @@ const StudyItemSchema = new Schema<IStudyItem>(
 );
 
 StudyItemSchema.index({ userId: 1, nextReviewDate: 1 });
+StudyItemSchema.index({ userId: 1, status: 1 });
+StudyItemSchema.index({ userId: 1, completedDate: 1 });
 
 export const StudyItem: Model<IStudyItem> =
   (models.StudyItem as Model<IStudyItem>) ||

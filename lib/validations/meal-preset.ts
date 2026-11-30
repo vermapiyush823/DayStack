@@ -1,9 +1,22 @@
 import { z } from "zod";
+import { mealTagSchema } from "./daily-log";
+
+function optionalMacroNumber(max: number) {
+  return z.preprocess(
+    (val) => {
+      if (val === "" || val === undefined || val === null) return null;
+      const num = Number(val);
+      return Number.isNaN(num) ? null : num;
+    },
+    z.number().min(0).max(max).nullable()
+  );
+}
 
 export const createMealPresetSchema = z.object({
   name: z.string().trim().min(1, "Preset name is required").max(120),
-  calories: z.number().min(0).max(10000),
-  protein: z.number().min(0).max(1000),
+  calories: optionalMacroNumber(10000).default(null),
+  protein: optionalMacroNumber(1000).default(null),
+  tag: mealTagSchema.nullable().optional().default(null),
 });
 
 export const updateMealPresetSchema = createMealPresetSchema

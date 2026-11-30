@@ -3,23 +3,54 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { fetchJson } from "@/lib/fetch-json";
+import {
+  computeFitnessHeatmapDay,
+  isWorkoutLogged,
+  type FitnessHeatmapDay,
+  type FuelCheck,
+  type MealTag,
+  type WorkoutFeel,
+} from "@/lib/fitness-utils";
 import { offlineFetch } from "@/lib/offline-fetch";
-import type {
-  MealEntryInput,
-  UpdateDailyLogInput,
-  WorkoutLogInput,
-} from "@/lib/validations/daily-log";
-import type { CreateMealPresetInput } from "@/lib/validations/meal-preset";
+import type { IUserPreferences } from "@/models/User";
+import { USER_PREFERENCES_QUERY_KEY } from "./useUserPreferences";
+
+export interface MealEntryDTO {
+  name: string;
+  calories?: number | null;
+  protein?: number | null;
+  tag?: MealTag | null;
+}
+
+export interface WorkoutSetDTO {
+  reps?: number | null;
+  weightKg?: number | null;
+}
+
+export interface WorkoutExerciseDTO {
+  name: string;
+  sets: WorkoutSetDTO[];
+}
+
+export interface WorkoutLogDTO {
+  logged?: boolean;
+  splitName?: string;
+  feel?: WorkoutFeel | null;
+  note?: string;
+  exercises: WorkoutExerciseDTO[];
+}
 
 export interface DailyLogDTO {
   _id?: string;
   userId: string;
   date: string;
+  isRestDay: boolean;
   energyRating: number | null;
   bodyWeightKg: number | null;
   completedHabits: string[];
-  meals: MealEntryInput[];
-  workout: WorkoutLogInput;
+  fuelCheck: FuelCheck | null;
+  meals: MealEntryDTO[];
+  workout: WorkoutLogDTO;
 }
 
 export interface WeightPoint {
@@ -30,21 +61,42 @@ export interface WeightPoint {
 export interface PreviousWorkout {
   date: string;
   splitName: string;
-  exercises: WorkoutLogInput["exercises"];
+  exercises: WorkoutExerciseDTO[];
 }
+
+export type FitnessHeatmapMap = Record<string, FitnessHeatmapDay>;
 
 export interface DailyLogResponse {
   log: DailyLogDTO;
   weightHistory: WeightPoint[];
   previousWorkout: PreviousWorkout | null;
+  heatmap: FitnessHeatmapMap;
 }
 
 export interface MealPresetDTO {
   _id: string;
   userId: string;
   name: string;
-  calories: number;
-  protein: number;
+  calories: number | null;
+  protein: number | null;
+  tag: MealTag | null;
+}
+
+export interface UpdateDailyLogPayload {
+  isRestDay?: boolean;
+  energyRating?: number | null;
+  bodyWeightKg?: number | null;
+  completedHabits?: string[];
+  fuelCheck?: FuelCheck | null;
+  meals?: MealEntryDTO[];
+  workout?: WorkoutLogDTO;
+}
+
+export interface CreateMealPresetPayload {
+  name: string;
+  calories?: number | null;
+  protein?: number | null;
+  tag?: MealTag | null;
 }
 
 export function dailyLogQueryKey(date: string, splitName?: string) {
@@ -66,11 +118,11 @@ export function useDailyLog(date: string, splitName?: string) {
   });
 }
 
-export function useUpsertDailyLog(date: string, splitName?: string) {
+export function useUpsertDailyLog(date: string) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (data: UpdateDailyLogInput) =>
+    mutationFn: (data: UpdateDailyLogPayload) =>
       offlineFetch<{ log: DailyLogDTO }>("/api/daily-log", {
         method: "PUT",
         body: {
@@ -79,53 +131,83 @@ export function useUpsertDailyLog(date: string, splitName?: string) {
         },
       }),
     onMutate: async (data) => {
-      const exactKey = dailyLogQueryKey(date, splitName);
       await queryClient.cancelQueries({ queryKey: ["daily-log", date] });
-      const previous = queryClient.getQueryData<DailyLogResponse>(exactKey);
+      const snapshots = queryClient.getQueriesData<DailyLogResponse>({
+        queryKey: ["daily-log", date],
+      });
 
-      if (previous) {
-        const nextLog: DailyLogDTO = {
-          ...previous.log,
-          ...data,
-          workout: data.workout ?? previous.log.workout,
-          meals: data.meals ?? previous.log.meals,
-          completedHabits:
-            data.completedHabits ?? previous.log.completedHabits,
-        };
+      const prefs = queryClient.getQueryData<IUserPreferences>(
+        USER_PREFERENCES_QUERY_KEY
+      );
+      const habitsTotal = Math.max(1, prefs?.nonNegotiables?.length ?? 4);
 
-        let nextWeightHistory = previous.weightHistory;
-        if (data.bodyWeightKg !== undefined) {
-          const withoutToday = previous.weightHistory.filter(
-            (pt) => pt.date !== date
-          );
-          if (typeof data.bodyWeightKg === "number") {
-            nextWeightHistory = [
-              ...withoutToday,
-              { date, bodyWeightKg: data.bodyWeightKg },
-            ].sort((a, b) => a.date.localeCompare(b.date));
-          } else {
-            nextWeightHistory = withoutToday;
+      queryClient.setQueriesData<DailyLogResponse>(
+        { queryKey: ["daily-log", date] },
+        (previous) => {
+          if (!previous) return previous;
+
+          const nextWorkout: WorkoutLogDTO = data.workout
+            ? {
+                ...data.workout,
+                logged: isWorkoutLogged(data.workout),
+              }
+            : previous.log.workout;
+
+          const nextLog: DailyLogDTO = {
+            ...previous.log,
+            ...data,
+            workout: nextWorkout,
+            meals: data.meals ?? previous.log.meals,
+            completedHabits:
+              data.completedHabits ?? previous.log.completedHabits,
+          };
+
+          let nextWeightHistory = previous.weightHistory;
+          if (data.bodyWeightKg !== undefined) {
+            const withoutToday = previous.weightHistory.filter(
+              (pt) => pt.date !== date
+            );
+            if (typeof data.bodyWeightKg === "number") {
+              nextWeightHistory = [
+                ...withoutToday,
+                { date, bodyWeightKg: data.bodyWeightKg },
+              ].sort((a, b) => a.date.localeCompare(b.date));
+            } else {
+              nextWeightHistory = withoutToday;
+            }
           }
+
+          const updatedHeatmapDay = computeFitnessHeatmapDay(
+            nextLog,
+            habitsTotal
+          );
+
+          return {
+            ...previous,
+            log: nextLog,
+            weightHistory: nextWeightHistory,
+            heatmap: {
+              ...(previous.heatmap ?? {}),
+              [date]: updatedHeatmapDay,
+            },
+          };
         }
+      );
 
-        queryClient.setQueryData<DailyLogResponse>(exactKey, {
-          ...previous,
-          log: nextLog,
-          weightHistory: nextWeightHistory,
-        });
-      }
-
-      return { previous, exactKey };
+      return { snapshots };
     },
     onError: (error, _data, context) => {
-      if (context?.previous && context.exactKey) {
-        queryClient.setQueryData(context.exactKey, context.previous);
+      if (context?.snapshots) {
+        for (const [key, snapshot] of context.snapshots) {
+          queryClient.setQueryData(key, snapshot);
+        }
       }
       toast.error(error.message || "Could not save daily log");
     },
     onSettled: () => {
       if (typeof navigator === "undefined" || navigator.onLine) {
         queryClient.invalidateQueries({ queryKey: ["daily-log", date] });
+        queryClient.invalidateQueries({ queryKey: ["weekly-review"] });
       }
     },
   });
@@ -142,7 +224,7 @@ export function useCreateMealPreset() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (input: CreateMealPresetInput) =>
+    mutationFn: (input: CreateMealPresetPayload) =>
       offlineFetch<{ preset: MealPresetDTO }>("/api/meal-presets", {
         method: "POST",
         body: input,
@@ -157,7 +239,10 @@ export function useCreateMealPreset() {
         const optimistic: MealPresetDTO = {
           _id: `temp-${Date.now()}`,
           userId: "optimistic",
-          ...input,
+          name: input.name,
+          calories: input.calories ?? null,
+          protein: input.protein ?? null,
+          tag: input.tag ?? null,
         };
         queryClient.setQueryData<{ presets: MealPresetDTO[] }>(
           MEAL_PRESETS_QUERY_KEY,

@@ -10,7 +10,7 @@ export interface NavItem {
 export const DESKTOP_NAV_ITEMS: NavItem[] = [
   { label: "Today", href: "/", icon: "today" },
   { label: "Study Queue", href: "/study", icon: "study" },
-  { label: "Gym Log", href: "/gym", icon: "gym" },
+  { label: "Fitness", href: "/fitness", icon: "gym" },
   { label: "Weekly Review", href: "/review", icon: "review" },
   { label: "Settings", href: "/settings", icon: "settings" },
 ];

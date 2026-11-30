@@ -1,9 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
+  getTodayDateString,
   handleApiError,
   parseObjectId,
   requireAuth,
 } from "@/lib/api-helpers";
+import { isValidDateStr } from "@/lib/study-utils";
 import { updateStudyItemSchema } from "@/lib/validations/study-item";
 import { StudyItem } from "@/models/StudyItem";
 
@@ -21,20 +23,79 @@ export async function PATCH(
     const body = await request.json();
     const parsed = updateStudyItemSchema.parse(body);
 
-    const updateFields: Record<string, unknown> = { ...parsed };
+    const existing = await StudyItem.findOne({ _id: itemId, userId }).lean();
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Study item not found" },
+        { status: 404 }
+      );
+    }
+
+    const { incrementFocusedMinutes, localDate, ...rest } = parsed;
+    const setFields: Record<string, unknown> = { ...rest };
+    const unsetFields: Record<string, 1> = {};
+
     if (parsed.resourceUrl === null || parsed.resourceUrl === "") {
-      updateFields.resourceUrl = undefined;
+      delete setFields.resourceUrl;
+      unsetFields.resourceUrl = 1;
     }
     if (parsed.notes === null) {
-      updateFields.notes = undefined;
+      delete setFields.notes;
+      unsetFields.notes = 1;
     }
     if (parsed.nextReviewDate === null) {
-      updateFields.nextReviewDate = undefined;
+      delete setFields.nextReviewDate;
+      unsetFields.nextReviewDate = 1;
+    }
+
+    if (parsed.trackId !== undefined) {
+      setFields.trackId =
+        parsed.trackId && parsed.trackId.length > 0
+          ? parseObjectId(parsed.trackId)
+          : null;
+    }
+
+    if (parsed.recallPrompt === null) {
+      setFields.recallPrompt = "";
+    }
+
+    if (
+      parsed.spacedRepetition === true &&
+      parsed.nextReviewDate === undefined &&
+      !existing.nextReviewDate
+    ) {
+      setFields.nextReviewDate = localDate ?? getTodayDateString();
+    }
+
+    if (parsed.status === "done") {
+      setFields.completedDate = isValidDateStr(parsed.completedDate)
+        ? parsed.completedDate
+        : localDate ?? getTodayDateString();
+    } else if (parsed.status !== undefined) {
+      setFields.completedDate = null;
+      if (
+        parsed.status === "today" &&
+        parsed.scheduledDate === undefined &&
+        !existing.scheduledDate
+      ) {
+        setFields.scheduledDate = localDate ?? getTodayDateString();
+      }
+    }
+
+    const updateQuery: Record<string, unknown> = {};
+    if (Object.keys(setFields).length > 0) {
+      updateQuery.$set = setFields;
+    }
+    if (Object.keys(unsetFields).length > 0) {
+      updateQuery.$unset = unsetFields;
+    }
+    if (incrementFocusedMinutes !== undefined) {
+      updateQuery.$inc = { focusedMinutes: incrementFocusedMinutes };
     }
 
     const item = await StudyItem.findOneAndUpdate(
       { _id: itemId, userId },
-      { $set: updateFields },
+      updateQuery,
       { new: true, runValidators: true }
     ).lean();
 

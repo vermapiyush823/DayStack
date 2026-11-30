@@ -6,12 +6,14 @@ import {
   type Model,
   type Types,
 } from "mongoose";
+import { MEAL_TAGS, type MealTag } from "@/lib/fitness-utils";
 
 export interface IMealPreset extends Document {
   userId: Types.ObjectId;
   name: string;
-  calories: number;
-  protein: number;
+  calories?: number | null;
+  protein?: number | null;
+  tag?: MealTag | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -31,13 +33,18 @@ const MealPresetSchema = new Schema<IMealPreset>(
     },
     calories: {
       type: Number,
-      required: true,
       min: 0,
+      default: null,
     },
     protein: {
       type: Number,
-      required: true,
       min: 0,
+      default: null,
+    },
+    tag: {
+      type: String,
+      enum: [...MEAL_TAGS, null],
+      default: null,
     },
   },
   {

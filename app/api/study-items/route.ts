@@ -1,70 +1,112 @@
-import { addDays, format, subDays } from "date-fns";
+import { addDays, format, parseISO, subDays } from "date-fns";
 import { NextResponse, type NextRequest } from "next/server";
 import {
   getTodayDateString,
   handleApiError,
+  parseObjectId,
   requireAuth,
 } from "@/lib/api-helpers";
+import { isValidDateStr } from "@/lib/study-utils";
 import { createStudyItemSchema } from "@/lib/validations/study-item";
 import { StudyItem } from "@/models/StudyItem";
+import { StudyTrack } from "@/models/StudyTrack";
 
 const HEATMAP_DAYS = 84; // 12 weeks
 
-export async function GET() {
+interface HeatmapItemRef {
+  id: string;
+  title: string;
+  kind: "completed" | "reviewed";
+}
+
+interface HeatmapDayEntry {
+  count: number;
+  items: HeatmapItemRef[];
+}
+
+export async function GET(request: NextRequest) {
   try {
     const { userId, errorResponse } = await requireAuth();
     if (errorResponse) return errorResponse;
 
-    const today = getTodayDateString();
-    const rawItems = await StudyItem.find({ userId }).lean();
+    const todayParam =
+      request.nextUrl.searchParams.get("today") ??
+      request.nextUrl.searchParams.get("localDate");
+    const today = isValidDateStr(todayParam)
+      ? todayParam
+      : getTodayDateString();
 
-    // Sort so items due today or earlier appear first, then upcoming by nextReviewDate
-    const items = [...rawItems].sort((a, b) => {
-      const aDate = a.nextReviewDate ?? today;
-      const bDate = b.nextReviewDate ?? today;
-      const aDue = aDate <= today;
-      const bDue = bDate <= today;
+    const [rawItems, tracks] = await Promise.all([
+      StudyItem.find({ userId }).sort({ createdAt: -1 }).lean(),
+      StudyTrack.find({ userId }).sort({ order: 1, createdAt: 1 }).lean(),
+    ]);
 
-      if (aDue !== bDue) {
-        return aDue ? -1 : 1;
-      }
-      if (aDate !== bDate) {
-        return aDate.localeCompare(bDate);
-      }
-      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-    });
+    // Normalize items safely so legacy documents without new fields render reliably
+    const items = rawItems.map((item) => ({
+      ...item,
+      _id: String(item._id),
+      userId: String(item.userId),
+      category: item.category || "General",
+      confidence: item.confidence ?? "hard",
+      trackId: item.trackId ? String(item.trackId) : null,
+      type: item.type ?? "concept",
+      status: item.status ?? "backlog",
+      scheduledDate: item.scheduledDate ?? null,
+      completedDate: item.completedDate ?? null,
+      spacedRepetition: item.spacedRepetition ?? false,
+      recallPrompt: item.recallPrompt ?? "",
+      links: Array.isArray(item.links) ? item.links : [],
+      focusedMinutes: item.focusedMinutes ?? 0,
+      reviewHistory: Array.isArray(item.reviewHistory)
+        ? item.reviewHistory
+        : [],
+    }));
 
-    const dueCount = items.filter(
-      (item) => (item.nextReviewDate ?? today) <= today
-    ).length;
+    // Build 84-day (12-week) daily-completion heatmap strictly from completedDate + reviewHistory
+    const todayDate = parseISO(today);
+    const startDate = subDays(todayDate, HEATMAP_DAYS - 1);
+    const startKey = format(startDate, "yyyy-MM-dd");
 
-    // Build 84-day (12-week) review heatmap counts
-    const start = subDays(new Date(), HEATMAP_DAYS - 1);
-    const startKey = format(start, "yyyy-MM-dd");
-    const countsByDate = new Map<string, number>();
+    const heatmap: Record<string, HeatmapDayEntry> = {};
+    for (let i = 0; i < HEATMAP_DAYS; i++) {
+      const dateStr = format(addDays(startDate, i), "yyyy-MM-dd");
+      heatmap[dateStr] = { count: 0, items: [] };
+    }
 
     for (const item of items) {
-      for (const entry of item.reviewHistory ?? []) {
-        const entryKey = format(new Date(entry.date), "yyyy-MM-dd");
-        if (entryKey >= startKey && entryKey <= today) {
-          countsByDate.set(entryKey, (countsByDate.get(entryKey) ?? 0) + 1);
+      if (
+        isValidDateStr(item.completedDate) &&
+        item.completedDate >= startKey &&
+        item.completedDate <= today &&
+        heatmap[item.completedDate]
+      ) {
+        heatmap[item.completedDate].count += 1;
+        heatmap[item.completedDate].items.push({
+          id: item._id,
+          title: item.title,
+          kind: "completed",
+        });
+      }
+
+      for (const entry of item.reviewHistory) {
+        const entryKey = isValidDateStr(entry.dateStr)
+          ? entry.dateStr
+          : format(new Date(entry.date), "yyyy-MM-dd");
+        if (entryKey >= startKey && entryKey <= today && heatmap[entryKey]) {
+          heatmap[entryKey].count += 1;
+          heatmap[entryKey].items.push({
+            id: item._id,
+            title: item.title,
+            kind: "reviewed",
+          });
         }
       }
     }
 
-    const heatmap: { date: string; count: number }[] = [];
-    for (let i = 0; i < HEATMAP_DAYS; i++) {
-      const dateStr = format(addDays(start, i), "yyyy-MM-dd");
-      heatmap.push({
-        date: dateStr,
-        count: countsByDate.get(dateStr) ?? 0,
-      });
-    }
-
     return NextResponse.json({
       today,
-      dueCount,
       items,
+      tracks,
       heatmap,
     });
   } catch (error) {
@@ -80,6 +122,27 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const parsed = createStudyItemSchema.parse(body);
 
+    const localToday = parsed.localDate ?? getTodayDateString();
+    const trackObjectId =
+      parsed.trackId && parsed.trackId.length > 0
+        ? parseObjectId(parsed.trackId)
+        : null;
+
+    const nextReviewDate =
+      parsed.spacedRepetition && !parsed.nextReviewDate
+        ? localToday
+        : parsed.nextReviewDate ?? undefined;
+
+    const scheduledDate =
+      parsed.status === "today"
+        ? parsed.scheduledDate ?? localToday
+        : parsed.scheduledDate ?? null;
+
+    const completedDate =
+      parsed.status === "done"
+        ? parsed.completedDate ?? localToday
+        : null;
+
     const item = await StudyItem.create({
       userId,
       title: parsed.title,
@@ -87,7 +150,16 @@ export async function POST(request: NextRequest) {
       resourceUrl: parsed.resourceUrl || undefined,
       notes: parsed.notes || undefined,
       confidence: parsed.confidence,
-      nextReviewDate: parsed.nextReviewDate ?? getTodayDateString(),
+      nextReviewDate,
+      trackId: trackObjectId,
+      type: parsed.type,
+      status: parsed.status,
+      scheduledDate,
+      completedDate,
+      spacedRepetition: parsed.spacedRepetition,
+      recallPrompt: parsed.recallPrompt,
+      links: parsed.links,
+      focusedMinutes: parsed.focusedMinutes,
       reviewHistory: [],
     });
 

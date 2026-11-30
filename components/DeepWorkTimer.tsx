@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { useUpdateStudyItem } from "@/hooks/useStudyItems";
 import { useUserPreferences } from "@/hooks/useUserPreferences";
 import { useUpdateWorkTask } from "@/hooks/useWorkTasks";
 import { useTimerStore } from "@/store/useTimerStore";
@@ -56,10 +57,12 @@ export function DeepWorkTimer({ variant = "header" }: { variant?: "header" | "mo
   const todayIso = format(new Date(), "yyyy-MM-dd");
   const { data: preferences } = useUserPreferences();
   const updateTask = useUpdateWorkTask(todayIso);
+  const updateStudyItem = useUpdateStudyItem();
 
   const {
     activeTaskId,
     activeTaskTitle,
+    activeTargetType,
     durationMinutes,
     remainingSeconds,
     isRunning,
@@ -97,10 +100,17 @@ export function DeepWorkTimer({ variant = "header" }: { variant?: "header" | "mo
       if (mode === "focus") {
         const loggedMins = Math.max(1, durationMinutes);
         if (activeTaskId) {
-          updateTask.mutate({
-            id: activeTaskId,
-            data: { incrementFocusedMinutes: loggedMins },
-          });
+          if (activeTargetType === "study") {
+            updateStudyItem.mutate({
+              id: activeTaskId,
+              data: { incrementFocusedMinutes: loggedMins },
+            });
+          } else {
+            updateTask.mutate({
+              id: activeTaskId,
+              data: { incrementFocusedMinutes: loggedMins },
+            });
+          }
           toast.success(
             `Focus block complete! +${loggedMins}m logged on "${activeTaskTitle ?? "Task"}"`
           );
@@ -120,9 +130,11 @@ export function DeepWorkTimer({ variant = "header" }: { variant?: "header" | "mo
     durationMinutes,
     activeTaskId,
     activeTaskTitle,
+    activeTargetType,
     defaultFocusMins,
     pauseTimer,
     updateTask,
+    updateStudyItem,
     switchMode,
   ]);
 
@@ -134,10 +146,17 @@ export function DeepWorkTimer({ variant = "header" }: { variant?: "header" | "mo
     const elapsedMinutes = Math.max(1, Math.round(elapsedSeconds / 60));
 
     if (mode === "focus" && activeTaskId) {
-      updateTask.mutate({
-        id: activeTaskId,
-        data: { incrementFocusedMinutes: elapsedMinutes },
-      });
+      if (activeTargetType === "study") {
+        updateStudyItem.mutate({
+          id: activeTaskId,
+          data: { incrementFocusedMinutes: elapsedMinutes },
+        });
+      } else {
+        updateTask.mutate({
+          id: activeTaskId,
+          data: { incrementFocusedMinutes: elapsedMinutes },
+        });
+      }
       toast.success(
         `Logged +${elapsedMinutes}m focused on "${activeTaskTitle ?? "Task"}"`
       );

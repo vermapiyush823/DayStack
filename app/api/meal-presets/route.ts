@@ -8,9 +8,18 @@ export async function GET() {
     const { userId, errorResponse } = await requireAuth();
     if (errorResponse) return errorResponse;
 
-    const presets = await MealPreset.find({ userId })
+    const rawPresets = await MealPreset.find({ userId })
       .sort({ createdAt: -1 })
       .lean();
+
+    const presets = rawPresets.map((preset) => ({
+      ...preset,
+      _id: String(preset._id),
+      userId: String(preset.userId),
+      calories: preset.calories ?? null,
+      protein: preset.protein ?? null,
+      tag: preset.tag ?? null,
+    }));
 
     return NextResponse.json({ presets });
   } catch (error) {
@@ -29,8 +38,9 @@ export async function POST(request: NextRequest) {
     const preset = await MealPreset.create({
       userId,
       name: parsed.name,
-      calories: parsed.calories,
-      protein: parsed.protein,
+      calories: parsed.calories ?? null,
+      protein: parsed.protein ?? null,
+      tag: parsed.tag ?? null,
     });
 
     return NextResponse.json({ preset: preset.toObject() }, { status: 201 });

@@ -1,17 +1,13 @@
-import { addDays, format } from "date-fns";
+import { addDays, format, parseISO } from "date-fns";
 import { NextResponse, type NextRequest } from "next/server";
-import { z } from "zod";
 import {
+  getTodayDateString,
   handleApiError,
   parseObjectId,
   requireAuth,
 } from "@/lib/api-helpers";
-import { studyConfidenceSchema } from "@/lib/validations/study-item";
+import { reviewStudyItemSchema } from "@/lib/validations/study-item";
 import { StudyItem, type StudyConfidence } from "@/models/StudyItem";
-
-const reviewBodySchema = z.object({
-  confidence: studyConfidenceSchema,
-});
 
 const CONFIDENCE_INTERVAL_DAYS: Record<StudyConfidence, number> = {
   hard: 1,
@@ -32,11 +28,12 @@ export async function POST(
     const itemId = parseObjectId(id);
 
     const body = await request.json();
-    const { confidence } = reviewBodySchema.parse(body);
+    const { confidence, localDate } = reviewStudyItemSchema.parse(body);
 
-    const now = new Date();
+    const reviewDateStr = localDate ?? getTodayDateString();
+    const baseDate = parseISO(reviewDateStr);
     const daysToAdd = CONFIDENCE_INTERVAL_DAYS[confidence];
-    const nextReviewDate = format(addDays(now, daysToAdd), "yyyy-MM-dd");
+    const nextReviewDate = format(addDays(baseDate, daysToAdd), "yyyy-MM-dd");
 
     const item = await StudyItem.findOneAndUpdate(
       { _id: itemId, userId },
@@ -44,10 +41,12 @@ export async function POST(
         $set: {
           confidence,
           nextReviewDate,
+          spacedRepetition: true,
         },
         $push: {
           reviewHistory: {
-            date: now,
+            date: new Date(),
+            dateStr: reviewDateStr,
             confidence,
           },
         },
