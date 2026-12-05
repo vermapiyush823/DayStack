@@ -1,5 +1,5 @@
-import { StudyWorkspace } from "@/components/study/StudyWorkspace";
+import { redirect } from "next/navigation";
 
-export default function StudyQueuePage() {
-  return <StudyWorkspace />;
+export default function LegacyStudyPage() {
+  redirect("/prep");
 }

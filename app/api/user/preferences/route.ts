@@ -1,41 +1,48 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { handleApiError, requireAuth } from "@/lib/api-helpers";
 import {
-  DEFAULT_NON_NEGOTIABLES,
-  DEFAULT_WORKOUT_SPLITS,
-} from "@/lib/fitness-utils";
+  handleApiError,
+  normalizeUserPreferences,
+  requireAuth,
+} from "@/lib/api-helpers";
 import { updateUserPreferencesSchema } from "@/lib/validations/user";
-import { User, type IUserPreferences } from "@/models/User";
-
-function normalizePreferences(
-  prefs: Partial<IUserPreferences> | undefined
-): IUserPreferences {
-  return {
-    contextMode: prefs?.contextMode ?? "normal",
-    targetWeightKg: prefs?.targetWeightKg ?? null,
-    dailyCalorieTarget: prefs?.dailyCalorieTarget ?? 2400,
-    dailyProteinTarget: prefs?.dailyProteinTarget ?? 160,
-    defaultTimerMinutes: prefs?.defaultTimerMinutes ?? 50,
-    nonNegotiables:
-      Array.isArray(prefs?.nonNegotiables) && prefs.nonNegotiables.length > 0
-        ? prefs.nonNegotiables
-        : [...DEFAULT_NON_NEGOTIABLES],
-    showMacroBars: prefs?.showMacroBars ?? true,
-    workoutSplits:
-      Array.isArray(prefs?.workoutSplits) && prefs.workoutSplits.length > 0
-        ? prefs.workoutSplits
-        : [...DEFAULT_WORKOUT_SPLITS],
-  };
-}
+import { User } from "@/models/User";
 
 export async function GET() {
   try {
-    const { user, errorResponse } = await requireAuth();
+    const { userId, user, errorResponse } = await requireAuth();
     if (errorResponse) return errorResponse;
 
-    return NextResponse.json({
-      preferences: normalizePreferences(user.preferences),
-    });
+    const normalized = normalizeUserPreferences(
+      user.preferences as Parameters<typeof normalizeUserPreferences>[0]
+    );
+
+    // Persist seeded defaults on first load if new fields are missing
+    const rawPrefs = user.preferences as unknown as
+      | Record<string, unknown>
+      | undefined;
+    const needsSeed =
+      !rawPrefs ||
+      !Array.isArray(rawPrefs.essentials) ||
+      rawPrefs.essentials.length === 0 ||
+      !Array.isArray(rawPrefs.weeklySplit) ||
+      rawPrefs.weeklySplit.length !== 7 ||
+      !Array.isArray(rawPrefs.mealStaples) ||
+      rawPrefs.mealStaples.length === 0;
+
+    if (needsSeed) {
+      await User.updateOne(
+        { _id: userId },
+        {
+          $set: {
+            "preferences.essentials": normalized.essentials,
+            "preferences.weeklySplit": normalized.weeklySplit,
+            "preferences.mealStaples": normalized.mealStaples,
+          },
+        }
+      );
+    }
+
+    return NextResponse.json({ preferences: normalized });
   } catch (error) {
     return handleApiError(error);
   }
@@ -67,7 +74,9 @@ export async function PATCH(request: NextRequest) {
     }
 
     return NextResponse.json({
-      preferences: normalizePreferences(updated.preferences),
+      preferences: normalizeUserPreferences(
+        updated.preferences as Parameters<typeof normalizeUserPreferences>[0]
+      ),
     });
   } catch (error) {
     return handleApiError(error);

@@ -1,5 +1,5 @@
-import { FitnessWorkspace } from "@/components/fitness/FitnessWorkspace";
+import { GymWorkspace } from "@/components/gym/GymWorkspace";
 
 export default function GymLogPage() {
-  return <FitnessWorkspace />;
+  return <GymWorkspace />;
 }

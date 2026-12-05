@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useOfflineQueue } from "@/store/useOfflineQueue";
@@ -66,14 +72,11 @@ export function useOnlineSync() {
             dequeue(item.id);
             syncedCount += 1;
           } else if (response.status >= 400 && response.status < 500) {
-            // Drop invalid/stale 4xx item so it does not block subsequent syncs
             dequeue(item.id);
           } else {
-            // Stop on 5xx server failure so remaining queue retries later
             break;
           }
         } catch {
-          // Network failure while flushing — stop and preserve remaining queue
           break;
         }
       }
@@ -81,12 +84,9 @@ export function useOnlineSync() {
       if (syncedCount > 0) {
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ["work-tasks"] }),
-          queryClient.invalidateQueries({ queryKey: ["work-tasks-rollover"] }),
           queryClient.invalidateQueries({ queryKey: ["study-items"] }),
           queryClient.invalidateQueries({ queryKey: ["daily-log"] }),
-          queryClient.invalidateQueries({ queryKey: ["meal-presets"] }),
           queryClient.invalidateQueries({ queryKey: ["user-preferences"] }),
-          queryClient.invalidateQueries({ queryKey: ["weekly-review"] }),
         ]);
 
         toast.success(

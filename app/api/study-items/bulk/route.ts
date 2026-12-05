@@ -4,6 +4,7 @@ import {
   parseObjectId,
   requireAuth,
 } from "@/lib/api-helpers";
+import { normalizeStudyItem, type LegacyStudyItemDoc } from "@/lib/normalizers";
 import { parseBulkStudyLines } from "@/lib/study-utils";
 import { bulkCreateStudyItemsSchema } from "@/lib/validations/study-item";
 import { StudyItem } from "@/models/StudyItem";
@@ -31,27 +32,23 @@ export async function POST(request: NextRequest) {
 
     const docs = titles.map((title) => ({
       userId,
-      title,
-      category: "General",
       trackId: trackObjectId,
+      title,
       type: parsed.type,
-      status: parsed.addToToday ? ("today" as const) : ("backlog" as const),
-      scheduledDate: parsed.addToToday ? parsed.localDate : null,
+      notes: "",
+      link: "",
+      pinnedToToday: parsed.pinnedToToday,
+      done: false,
       completedDate: null,
-      spacedRepetition: parsed.spacedRepetition,
-      nextReviewDate: parsed.spacedRepetition ? parsed.localDate : undefined,
-      confidence: "hard" as const,
-      recallPrompt: "",
-      links: [],
-      focusedMinutes: 0,
-      reviewHistory: [],
     }));
 
     const inserted = await StudyItem.insertMany(docs);
 
     return NextResponse.json(
       {
-        items: inserted.map((doc) => doc.toObject()),
+        items: inserted.map((doc) =>
+          normalizeStudyItem(doc.toObject() as unknown as LegacyStudyItemDoc)
+        ),
         count: inserted.length,
       },
       { status: 201 }

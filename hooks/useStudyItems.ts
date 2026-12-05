@@ -1,11 +1,11 @@
 "use client";
 
-import { addDays, format, parseISO } from "date-fns";
+import { format } from "date-fns";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { fetchJson } from "@/lib/fetch-json";
 import { offlineFetch } from "@/lib/offline-fetch";
-import { parseBulkStudyLines } from "@/lib/study-utils";
+import { parseBulkStudyLines, type StudyItemType } from "@/lib/study-utils";
 import type {
   BulkCreateStudyItemsInput,
   CreateStudyItemInput,
@@ -15,11 +15,6 @@ import type {
   CreateStudyTrackInput,
   UpdateStudyTrackInput,
 } from "@/lib/validations/study-track";
-import type {
-  StudyConfidence,
-  StudyItemStatus,
-  StudyItemType,
-} from "@/models/StudyItem";
 
 export interface StudyTrackDTO {
   _id: string;
@@ -30,36 +25,17 @@ export interface StudyTrackDTO {
   createdAt: string;
 }
 
-export interface StudyLinkDTO {
-  title: string;
-  url: string;
-}
-
-export interface StudyReviewEntryDTO {
-  date: string;
-  dateStr?: string;
-  confidence: StudyConfidence;
-}
-
 export interface StudyItemDTO {
   _id: string;
   userId: string;
-  title: string;
-  category: string;
-  resourceUrl?: string;
-  notes?: string;
-  confidence: StudyConfidence;
-  nextReviewDate?: string;
   trackId: string | null;
+  title: string;
   type: StudyItemType;
-  status: StudyItemStatus;
-  scheduledDate: string | null;
+  notes: string;
+  link: string;
+  pinnedToToday: boolean;
+  done: boolean;
   completedDate: string | null;
-  spacedRepetition: boolean;
-  recallPrompt: string;
-  links: StudyLinkDTO[];
-  focusedMinutes: number;
-  reviewHistory: StudyReviewEntryDTO[];
   createdAt: string;
   updatedAt: string;
 }
@@ -67,7 +43,6 @@ export interface StudyItemDTO {
 export interface HeatmapItemEntry {
   id: string;
   title: string;
-  kind: "completed" | "reviewed";
 }
 
 export interface HeatmapDayData {
@@ -85,13 +60,6 @@ export interface StudyItemsResponse {
 }
 
 export const STUDY_ITEMS_QUERY_KEY = ["study-items"] as const;
-
-const CONFIDENCE_INTERVAL_DAYS: Record<StudyConfidence, number> = {
-  hard: 1,
-  medium: 3,
-  easy: 7,
-  mastered: 14,
-};
 
 export function getLocalTodayDate(): string {
   return format(new Date(), "yyyy-MM-dd");
@@ -115,15 +83,12 @@ function addHeatmapEntry(
 function removeHeatmapEntry(
   heatmap: StudyHeatmapMap,
   dateStr: string,
-  itemId: string,
-  kind: "completed" | "reviewed"
+  itemId: string
 ): StudyHeatmapMap {
   const current = heatmap[dateStr];
   if (!current) return heatmap;
 
-  const idx = current.items.findIndex(
-    (entry) => entry.id === itemId && entry.kind === kind
-  );
+  const idx = current.items.findIndex((entry) => entry.id === itemId);
   if (idx === -1) return heatmap;
 
   const nextItems = [
@@ -174,49 +139,32 @@ export function useCreateStudyItem() {
       if (previous) {
         const nowIso = new Date().toISOString();
         const localToday = input.localDate ?? getLocalTodayDate();
-        const status = input.status ?? "backlog";
-        const spacedRepetition = input.spacedRepetition ?? false;
-        const nextReviewDate =
-          spacedRepetition && !input.nextReviewDate
-            ? localToday
-            : (input.nextReviewDate ?? undefined);
-        const scheduledDate =
-          status === "today"
-            ? (input.scheduledDate ?? localToday)
-            : (input.scheduledDate ?? null);
-        const completedDate =
-          status === "done" ? (input.completedDate ?? localToday) : null;
+        const done = Boolean(input.done);
+        const completedDate = done
+          ? (input.completedDate ?? localToday)
+          : null;
 
         const optimisticId = `temp-${Date.now()}`;
         const optimisticItem: StudyItemDTO = {
           _id: optimisticId,
           userId: "optimistic",
-          title: input.title,
-          category: input.category ?? "General",
-          resourceUrl: input.resourceUrl || undefined,
-          notes: input.notes || undefined,
-          confidence: input.confidence ?? "hard",
-          nextReviewDate,
           trackId: input.trackId ?? null,
+          title: input.title,
           type: input.type ?? "concept",
-          status,
-          scheduledDate,
+          notes: input.notes ?? "",
+          link: input.link ?? "",
+          pinnedToToday: Boolean(input.pinnedToToday),
+          done,
           completedDate,
-          spacedRepetition,
-          recallPrompt: input.recallPrompt ?? "",
-          links: input.links ?? [],
-          focusedMinutes: input.focusedMinutes ?? 0,
-          reviewHistory: [],
           createdAt: nowIso,
           updatedAt: nowIso,
         };
 
         const nextHeatmap =
-          status === "done" && completedDate
+          done && completedDate
             ? addHeatmapEntry(previous.heatmap, completedDate, {
                 id: optimisticId,
                 title: input.title,
-                kind: "completed",
               })
             : previous.heatmap;
 
@@ -233,7 +181,7 @@ export function useCreateStudyItem() {
       if (context?.previous) {
         queryClient.setQueryData(STUDY_ITEMS_QUERY_KEY, context.previous);
       }
-      toast.error(error.message || "Could not create study item");
+      toast.error(error.message || "Could not create prep item");
     },
     onSettled: () => {
       if (typeof navigator === "undefined" || navigator.onLine) {
@@ -267,20 +215,14 @@ export function useBulkCreateStudyItems() {
         const optimisticItems: StudyItemDTO[] = titles.map((title, idx) => ({
           _id: `temp-bulk-${Date.now()}-${idx}`,
           userId: "optimistic",
-          title,
-          category: "General",
-          confidence: "hard",
-          nextReviewDate: input.spacedRepetition ? input.localDate : undefined,
           trackId: input.trackId ?? null,
+          title,
           type: input.type,
-          status: input.addToToday ? "today" : "backlog",
-          scheduledDate: input.addToToday ? input.localDate : null,
+          notes: "",
+          link: "",
+          pinnedToToday: input.pinnedToToday,
+          done: false,
           completedDate: null,
-          spacedRepetition: input.spacedRepetition,
-          recallPrompt: "",
-          links: [],
-          focusedMinutes: 0,
-          reviewHistory: [],
           createdAt: nowIso,
           updatedAt: nowIso,
         }));
@@ -295,13 +237,13 @@ export function useBulkCreateStudyItems() {
     },
     onSuccess: (res, input) => {
       const count = res.count ?? parseBulkStudyLines(input.rawText).length;
-      toast.success(`Imported ${count} study item${count === 1 ? "" : "s"}`);
+      toast.success(`Imported ${count} item${count === 1 ? "" : "s"}`);
     },
     onError: (error, _input, context) => {
       if (context?.previous) {
         queryClient.setQueryData(STUDY_ITEMS_QUERY_KEY, context.previous);
       }
-      toast.error(error.message || "Could not bulk import study items");
+      toast.error(error.message || "Could not bulk import items");
     },
     onSettled: () => {
       if (typeof navigator === "undefined" || navigator.onLine) {
@@ -337,16 +279,16 @@ export function useUpdateStudyItem() {
       if (previous) {
         const existing = previous.items.find((item) => item._id === id);
         let nextHeatmap = previous.heatmap;
+        const localToday = data.localDate ?? getLocalTodayDate();
 
         if (existing) {
-          const localToday = data.localDate ?? getLocalTodayDate();
           const nextTitle = data.title ?? existing.title;
           const prevCompletedDate = existing.completedDate ?? null;
 
           let nextCompletedDate = prevCompletedDate;
-          if (data.status === "done") {
+          if (data.done === true) {
             nextCompletedDate = data.completedDate ?? localToday;
-          } else if (data.status !== undefined) {
+          } else if (data.done === false) {
             nextCompletedDate = null;
           } else if (data.completedDate !== undefined) {
             nextCompletedDate = data.completedDate;
@@ -356,78 +298,43 @@ export function useUpdateStudyItem() {
             nextHeatmap = removeHeatmapEntry(
               nextHeatmap,
               prevCompletedDate,
-              id,
-              "completed"
+              id
             );
           }
           if (nextCompletedDate && nextCompletedDate !== prevCompletedDate) {
             nextHeatmap = addHeatmapEntry(nextHeatmap, nextCompletedDate, {
               id,
               title: nextTitle,
-              kind: "completed",
             });
           }
         }
 
-        const localToday = data.localDate ?? getLocalTodayDate();
         queryClient.setQueryData<StudyItemsResponse>(STUDY_ITEMS_QUERY_KEY, {
           ...previous,
           heatmap: nextHeatmap,
           items: previous.items.map((item) => {
             if (item._id !== id) return item;
 
-            const nextStatus = data.status ?? item.status ?? "backlog";
+            const nextDone = data.done ?? item.done;
             const nextCompletedDate =
-              data.status === "done"
+              data.done === true
                 ? (data.completedDate ?? localToday)
-                : data.status !== undefined
+                : data.done === false
                   ? null
                   : data.completedDate !== undefined
                     ? data.completedDate
-                    : (item.completedDate ?? null);
-
-            const nextScheduledDate =
-              data.scheduledDate !== undefined
-                ? data.scheduledDate
-                : data.status === "today" && !item.scheduledDate
-                  ? localToday
-                  : (item.scheduledDate ?? null);
-
-            const nextReviewDate =
-              data.nextReviewDate === null
-                ? undefined
-                : (data.nextReviewDate ??
-                  (data.spacedRepetition === true && !item.nextReviewDate
-                    ? localToday
-                    : item.nextReviewDate));
-
-            const nextFocusedMinutes =
-              data.incrementFocusedMinutes !== undefined
-                ? (item.focusedMinutes ?? 0) + data.incrementFocusedMinutes
-                : (data.focusedMinutes ?? item.focusedMinutes ?? 0);
+                    : item.completedDate;
 
             return {
               ...item,
               ...data,
-              status: nextStatus,
+              done: nextDone,
               completedDate: nextCompletedDate,
-              scheduledDate: nextScheduledDate,
               trackId:
-                data.trackId !== undefined ? data.trackId : (item.trackId ?? null),
-              resourceUrl:
-                data.resourceUrl === null
-                  ? undefined
-                  : (data.resourceUrl ?? item.resourceUrl),
-              notes:
-                data.notes === null ? undefined : (data.notes ?? item.notes),
-              recallPrompt:
-                data.recallPrompt === null
-                  ? ""
-                  : (data.recallPrompt ?? item.recallPrompt ?? ""),
-              nextReviewDate,
-              focusedMinutes: nextFocusedMinutes,
-              links: data.links ?? item.links ?? [],
-              reviewHistory: item.reviewHistory ?? [],
+                data.trackId !== undefined ? data.trackId : item.trackId,
+              notes: data.notes === null ? "" : (data.notes ?? item.notes),
+              link: data.link === null ? "" : (data.link ?? item.link),
+              updatedAt: new Date().toISOString(),
             };
           }),
         });
@@ -439,12 +346,11 @@ export function useUpdateStudyItem() {
       if (context?.previous) {
         queryClient.setQueryData(STUDY_ITEMS_QUERY_KEY, context.previous);
       }
-      toast.error(error.message || "Could not update study item");
+      toast.error(error.message || "Could not update prep item");
     },
     onSettled: () => {
       if (typeof navigator === "undefined" || navigator.onLine) {
         queryClient.invalidateQueries({ queryKey: STUDY_ITEMS_QUERY_KEY });
-        queryClient.invalidateQueries({ queryKey: ["weekly-review"] });
       }
     },
   });
@@ -470,8 +376,7 @@ export function useDeleteStudyItem() {
           nextHeatmap = removeHeatmapEntry(
             nextHeatmap,
             item.completedDate,
-            item._id,
-            "completed"
+            item._id
           );
         }
         queryClient.setQueryData<StudyItemsResponse>(STUDY_ITEMS_QUERY_KEY, {
@@ -484,7 +389,7 @@ export function useDeleteStudyItem() {
       return { previous };
     },
     onSuccess: (_res, deletedItem) => {
-      toast("Study topic deleted", {
+      toast("Prep item deleted", {
         description: deletedItem.title,
         action: {
           label: "Undo",
@@ -494,20 +399,13 @@ export function useDeleteStudyItem() {
                 method: "POST",
                 body: {
                   title: deletedItem.title,
-                  category: deletedItem.category,
-                  resourceUrl: deletedItem.resourceUrl ?? "",
-                  notes: deletedItem.notes ?? "",
-                  confidence: deletedItem.confidence,
-                  nextReviewDate: deletedItem.nextReviewDate ?? null,
-                  trackId: deletedItem.trackId ?? null,
-                  type: deletedItem.type ?? "concept",
-                  status: deletedItem.status ?? "backlog",
-                  scheduledDate: deletedItem.scheduledDate ?? null,
-                  completedDate: deletedItem.completedDate ?? null,
-                  spacedRepetition: deletedItem.spacedRepetition ?? false,
-                  recallPrompt: deletedItem.recallPrompt ?? "",
-                  links: deletedItem.links ?? [],
-                  focusedMinutes: deletedItem.focusedMinutes ?? 0,
+                  trackId: deletedItem.trackId,
+                  type: deletedItem.type,
+                  notes: deletedItem.notes,
+                  link: deletedItem.link,
+                  pinnedToToday: deletedItem.pinnedToToday,
+                  done: deletedItem.done,
+                  completedDate: deletedItem.completedDate,
                   localDate: getLocalTodayDate(),
                 },
               });
@@ -518,9 +416,7 @@ export function useDeleteStudyItem() {
               }
             } catch (err) {
               toast.error(
-                err instanceof Error
-                  ? err.message
-                  : "Failed to restore study item"
+                err instanceof Error ? err.message : "Failed to restore item"
               );
             }
           },
@@ -531,104 +427,11 @@ export function useDeleteStudyItem() {
       if (context?.previous) {
         queryClient.setQueryData(STUDY_ITEMS_QUERY_KEY, context.previous);
       }
-      toast.error(error.message || "Could not delete study item");
+      toast.error(error.message || "Could not delete prep item");
     },
     onSettled: () => {
       if (typeof navigator === "undefined" || navigator.onLine) {
         queryClient.invalidateQueries({ queryKey: STUDY_ITEMS_QUERY_KEY });
-        queryClient.invalidateQueries({ queryKey: ["weekly-review"] });
-      }
-    },
-  });
-}
-
-export function useReviewStudyItem() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: ({
-      id,
-      confidence,
-      localDate,
-    }: {
-      id: string;
-      confidence: StudyConfidence;
-      localDate?: string;
-    }) => {
-      const reviewDate = localDate ?? getLocalTodayDate();
-      return offlineFetch<{ item: StudyItemDTO }>(
-        `/api/study-items/${id}/review`,
-        {
-          method: "POST",
-          body: { confidence, localDate: reviewDate },
-        }
-      );
-    },
-    onMutate: async ({ id, confidence, localDate }) => {
-      await queryClient.cancelQueries({ queryKey: STUDY_ITEMS_QUERY_KEY });
-      const previous = queryClient.getQueryData<StudyItemsResponse>(
-        STUDY_ITEMS_QUERY_KEY
-      );
-
-      if (previous) {
-        const now = new Date();
-        const reviewDate = localDate ?? getLocalTodayDate();
-        const nextReviewDate = format(
-          addDays(parseISO(reviewDate), CONFIDENCE_INTERVAL_DAYS[confidence]),
-          "yyyy-MM-dd"
-        );
-
-        const targetItem = previous.items.find((i) => i._id === id);
-
-        const updatedItems = previous.items.map((item) => {
-          if (item._id !== id) return item;
-          return {
-            ...item,
-            confidence,
-            nextReviewDate,
-            spacedRepetition: true,
-            reviewHistory: [
-              ...(item.reviewHistory ?? []),
-              {
-                date: now.toISOString(),
-                dateStr: reviewDate,
-                confidence,
-              },
-            ],
-          };
-        });
-
-        const updatedHeatmap = targetItem
-          ? addHeatmapEntry(previous.heatmap, reviewDate, {
-              id,
-              title: targetItem.title,
-              kind: "reviewed",
-            })
-          : previous.heatmap;
-
-        queryClient.setQueryData<StudyItemsResponse>(STUDY_ITEMS_QUERY_KEY, {
-          ...previous,
-          items: updatedItems,
-          heatmap: updatedHeatmap,
-        });
-      }
-
-      return { previous };
-    },
-    onSuccess: (_res, { confidence }) => {
-      const days = CONFIDENCE_INTERVAL_DAYS[confidence];
-      toast.success(`Scheduled next review in +${days}d`);
-    },
-    onError: (error, _vars, context) => {
-      if (context?.previous) {
-        queryClient.setQueryData(STUDY_ITEMS_QUERY_KEY, context.previous);
-      }
-      toast.error(error.message || "Could not record study review");
-    },
-    onSettled: () => {
-      if (typeof navigator === "undefined" || navigator.onLine) {
-        queryClient.invalidateQueries({ queryKey: STUDY_ITEMS_QUERY_KEY });
-        queryClient.invalidateQueries({ queryKey: ["weekly-review"] });
       }
     },
   });
@@ -754,7 +557,7 @@ export function useDeleteStudyTrack() {
       return { previous };
     },
     onSuccess: () => {
-      toast.success("Track deleted — items moved to Uncategorized");
+      toast.success("Track deleted");
     },
     onError: (error, _trackId, context) => {
       if (context?.previous) {

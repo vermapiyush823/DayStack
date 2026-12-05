@@ -1,9 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
+  getTodayDateString,
   handleApiError,
   parseObjectId,
   requireAuth,
 } from "@/lib/api-helpers";
+import { isValidDateStr } from "@/lib/study-utils";
+import { normalizeWorkTask, type LegacyWorkTaskDoc } from "@/lib/normalizers";
 import { updateWorkTaskSchema } from "@/lib/validations/work-task";
 import { WorkTask } from "@/models/WorkTask";
 
@@ -21,53 +24,20 @@ export async function PATCH(
     const body = await request.json();
     const parsed = updateWorkTaskSchema.parse(body);
 
-    const existing = await WorkTask.findOne({ _id: taskId, userId }).lean();
-    if (!existing) {
-      return NextResponse.json({ error: "Task not found" }, { status: 404 });
-    }
-
-    const targetDate =
-      parsed.scheduledDate === undefined
-        ? existing.scheduledDate
-        : parsed.scheduledDate;
-
-    if (parsed.isTopThree === true && !existing.isTopThree && targetDate) {
-      const topThreeCount = await WorkTask.countDocuments({
-        userId,
-        scheduledDate: targetDate,
-        isTopThree: true,
-        _id: { $ne: taskId },
-      });
-      if (topThreeCount >= 3) {
-        return NextResponse.json(
-          { error: "You can only pin up to 3 Top Priorities per day." },
-          { status: 400 }
-        );
-      }
-    }
-
-    const { incrementFocusedMinutes, ...rest } = parsed;
+    const { localDate, ...rest } = parsed;
     const updateFields: Record<string, unknown> = { ...rest };
 
-    if (parsed.status !== undefined) {
-      updateFields.completedAt = parsed.status === "done" ? new Date() : null;
-    }
-
-    if (parsed.scheduledDate === null) {
-      updateFields.scheduledDate = undefined;
-    }
-
-    const updateQuery: Record<string, unknown> = {};
-    if (Object.keys(updateFields).length > 0) {
-      updateQuery.$set = updateFields;
-    }
-    if (incrementFocusedMinutes !== undefined) {
-      updateQuery.$inc = { focusedMinutes: incrementFocusedMinutes };
+    if (parsed.done === true) {
+      updateFields.completedDate = isValidDateStr(parsed.completedDate)
+        ? parsed.completedDate
+        : (localDate ?? getTodayDateString());
+    } else if (parsed.done === false) {
+      updateFields.completedDate = null;
     }
 
     const task = await WorkTask.findOneAndUpdate(
       { _id: taskId, userId },
-      updateQuery,
+      { $set: updateFields },
       { new: true, runValidators: true }
     ).lean();
 
@@ -75,7 +45,9 @@ export async function PATCH(
       return NextResponse.json({ error: "Task not found" }, { status: 404 });
     }
 
-    return NextResponse.json({ task });
+    return NextResponse.json({
+      task: normalizeWorkTask(task as unknown as LegacyWorkTaskDoc),
+    });
   } catch (error) {
     return handleApiError(error);
   }
@@ -101,7 +73,7 @@ export async function DELETE(
       return NextResponse.json({ error: "Task not found" }, { status: 404 });
     }
 
-    return NextResponse.json({ deleted: true, task: deleted });
+    return NextResponse.json({ deleted: true });
   } catch (error) {
     return handleApiError(error);
   }

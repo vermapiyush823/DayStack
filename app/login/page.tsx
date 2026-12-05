@@ -51,7 +51,7 @@ async function LoginCardContent({ searchParams }: LoginPageProps) {
           Sign in to your stack
         </CardTitle>
         <CardDescription className="text-zinc-400">
-          Sync your daily focus, spaced-repetition queue, and training log.
+          Sync your daily focus, prep roadmap, and training log.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

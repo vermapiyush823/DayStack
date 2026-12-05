@@ -5,22 +5,81 @@ import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { auth } from "@/auth";
 import {
-  DEFAULT_NON_NEGOTIABLES,
-  DEFAULT_WORKOUT_SPLITS,
+  DEFAULT_ESSENTIALS,
+  DEFAULT_MEAL_STAPLES,
+  DEFAULT_WEEKLY_SPLIT,
 } from "@/lib/fitness-utils";
 import { connectDB } from "@/lib/mongodb";
 import { User, type IUser, type IUserPreferences } from "@/models/User";
 
-const DEFAULT_PREFERENCES: IUserPreferences = {
-  contextMode: "normal",
-  targetWeightKg: null,
-  dailyCalorieTarget: 2400,
-  dailyProteinTarget: 160,
-  defaultTimerMinutes: 50,
-  nonNegotiables: [...DEFAULT_NON_NEGOTIABLES],
-  showMacroBars: true,
-  workoutSplits: [...DEFAULT_WORKOUT_SPLITS],
-};
+function cloneDefaultPreferences(): IUserPreferences {
+  return {
+    essentials: [...DEFAULT_ESSENTIALS],
+    weeklySplit: DEFAULT_WEEKLY_SPLIT.map((day) => ({
+      ...day,
+      exercises: day.exercises.map((ex) => ({ ...ex })),
+    })),
+    mealStaples: DEFAULT_MEAL_STAPLES.map((m) => ({ ...m })),
+    targetWeightKg: null,
+  };
+}
+
+/**
+ * Normalizes user preferences with backwards-compatible fallbacks and seeds
+ * clean defaults when arrays are missing or empty.
+ */
+export function normalizeUserPreferences(
+  rawPrefs?: (Partial<IUserPreferences> & { nonNegotiables?: string[] }) | null
+): IUserPreferences {
+  const defaults = cloneDefaultPreferences();
+
+  const essentials =
+    Array.isArray(rawPrefs?.essentials) && rawPrefs.essentials.length > 0
+      ? rawPrefs.essentials
+      : Array.isArray(rawPrefs?.nonNegotiables) &&
+          rawPrefs.nonNegotiables.length > 0
+        ? rawPrefs.nonNegotiables
+        : defaults.essentials;
+
+  const weeklySplit =
+    Array.isArray(rawPrefs?.weeklySplit) && rawPrefs.weeklySplit.length === 7
+      ? rawPrefs.weeklySplit
+          .map((day) => ({
+            dayOfWeek: day.dayOfWeek,
+            splitName: day.splitName || "Workout",
+            isRestDay: Boolean(day.isRestDay),
+            exercises: Array.isArray(day.exercises)
+              ? day.exercises.map((ex) => ({
+                  name: ex.name,
+                  lastWeightKg:
+                    typeof ex.lastWeightKg === "number"
+                      ? ex.lastWeightKg
+                      : null,
+                  targetSets: ex.targetSets || "3x10",
+                }))
+              : [],
+          }))
+          .sort((a, b) => a.dayOfWeek - b.dayOfWeek)
+      : defaults.weeklySplit;
+
+  const mealStaples =
+    Array.isArray(rawPrefs?.mealStaples) && rawPrefs.mealStaples.length > 0
+      ? rawPrefs.mealStaples.map((m) => ({
+          name: m.name,
+          note: m.note ?? "",
+        }))
+      : defaults.mealStaples;
+
+  return {
+    essentials,
+    weeklySplit,
+    mealStaples,
+    targetWeightKg:
+      typeof rawPrefs?.targetWeightKg === "number"
+        ? rawPrefs.targetWeightKg
+        : null,
+  };
+}
 
 type RequireAuthResult =
   | { userId: Types.ObjectId; user: IUser; errorResponse: null }
@@ -60,7 +119,7 @@ export async function requireAuth(): Promise<RequireAuthResult> {
           email: normalizedEmail,
           name: session.user.name ?? "DayStack User",
           image: session.user.image ?? undefined,
-          preferences: DEFAULT_PREFERENCES,
+          preferences: cloneDefaultPreferences(),
         },
       },
       { upsert: true, new: true }
@@ -78,11 +137,10 @@ export async function requireAuth(): Promise<RequireAuthResult> {
     };
   }
 
-  // Backfill default preferences if the Auth.js MongoDB adapter created the user doc directly
   if (!user.preferences) {
     user = await User.findOneAndUpdate(
       { _id: user._id },
-      { $set: { preferences: DEFAULT_PREFERENCES } },
+      { $set: { preferences: cloneDefaultPreferences() } },
       { new: true }
     );
   }
@@ -163,7 +221,7 @@ export function parseObjectId(id: string): Types.ObjectId {
 }
 
 /**
- * Returns today's local date formatted as YYYY-MM-DD.
+ * Fallback local date formatted as YYYY-MM-DD when client does not pass one.
  */
 export function getTodayDateString(): string {
   return format(new Date(), "yyyy-MM-dd");

@@ -1,21 +1,18 @@
 import { Schema, model, models, type Document, type Model } from "mongoose";
 import {
-  DEFAULT_NON_NEGOTIABLES,
-  DEFAULT_WORKOUT_SPLITS,
+  DEFAULT_ESSENTIALS,
+  DEFAULT_MEAL_STAPLES,
+  DEFAULT_WEEKLY_SPLIT,
+  type MealStaple,
+  type SplitExerciseTemplate,
+  type WeeklySplitDay,
 } from "@/lib/fitness-utils";
 
-export const CONTEXT_MODES = ["normal", "crunch", "travel", "rest"] as const;
-export type ContextMode = (typeof CONTEXT_MODES)[number];
-
 export interface IUserPreferences {
-  contextMode: ContextMode;
+  essentials: string[];
+  weeklySplit: WeeklySplitDay[];
+  mealStaples: MealStaple[];
   targetWeightKg?: number | null;
-  dailyCalorieTarget?: number | null;
-  dailyProteinTarget?: number | null;
-  defaultTimerMinutes: number;
-  nonNegotiables: string[];
-  showMacroBars: boolean;
-  workoutSplits: string[];
 }
 
 export interface IUser extends Document {
@@ -27,40 +24,54 @@ export interface IUser extends Document {
   updatedAt: Date;
 }
 
+const SplitExerciseTemplateSchema = new Schema<SplitExerciseTemplate>(
+  {
+    name: { type: String, required: true, trim: true },
+    lastWeightKg: { type: Number, default: null },
+    targetSets: { type: String, default: "3x10", trim: true },
+  },
+  { _id: false }
+);
+
+const WeeklySplitDaySchema = new Schema<WeeklySplitDay>(
+  {
+    dayOfWeek: { type: Number, required: true, min: 0, max: 6 },
+    splitName: { type: String, required: true, trim: true },
+    isRestDay: { type: Boolean, default: false },
+    exercises: { type: [SplitExerciseTemplateSchema], default: [] },
+  },
+  { _id: false }
+);
+
+const MealStapleSchema = new Schema<MealStaple>(
+  {
+    name: { type: String, required: true, trim: true },
+    note: { type: String, default: "", trim: true },
+  },
+  { _id: false }
+);
+
 const UserPreferencesSchema = new Schema<IUserPreferences>(
   {
-    contextMode: {
-      type: String,
-      enum: CONTEXT_MODES,
-      default: "normal",
+    essentials: {
+      type: [String],
+      default: () => [...DEFAULT_ESSENTIALS],
+    },
+    weeklySplit: {
+      type: [WeeklySplitDaySchema],
+      default: () =>
+        DEFAULT_WEEKLY_SPLIT.map((day) => ({
+          ...day,
+          exercises: day.exercises.map((ex) => ({ ...ex })),
+        })),
+    },
+    mealStaples: {
+      type: [MealStapleSchema],
+      default: () => DEFAULT_MEAL_STAPLES.map((m) => ({ ...m })),
     },
     targetWeightKg: {
       type: Number,
       default: null,
-    },
-    dailyCalorieTarget: {
-      type: Number,
-      default: null,
-    },
-    dailyProteinTarget: {
-      type: Number,
-      default: null,
-    },
-    defaultTimerMinutes: {
-      type: Number,
-      default: 50,
-    },
-    nonNegotiables: {
-      type: [String],
-      default: [...DEFAULT_NON_NEGOTIABLES],
-    },
-    showMacroBars: {
-      type: Boolean,
-      default: true,
-    },
-    workoutSplits: {
-      type: [String],
-      default: [...DEFAULT_WORKOUT_SPLITS],
     },
   },
   { _id: false }
@@ -85,11 +96,13 @@ const UserSchema = new Schema<IUser>(
     preferences: {
       type: UserPreferencesSchema,
       default: () => ({
-        contextMode: "normal",
-        defaultTimerMinutes: 50,
-        nonNegotiables: [...DEFAULT_NON_NEGOTIABLES],
-        showMacroBars: true,
-        workoutSplits: [...DEFAULT_WORKOUT_SPLITS],
+        essentials: [...DEFAULT_ESSENTIALS],
+        weeklySplit: DEFAULT_WEEKLY_SPLIT.map((day) => ({
+          ...day,
+          exercises: day.exercises.map((ex) => ({ ...ex })),
+        })),
+        mealStaples: DEFAULT_MEAL_STAPLES.map((m) => ({ ...m })),
+        targetWeightKg: null,
       }),
     },
   },

@@ -1,23 +1,37 @@
 import { z } from "zod";
-import { CONTEXT_MODES } from "@/models/User";
 
-export const contextModeSchema = z.enum(CONTEXT_MODES);
+export const splitExerciseTemplateSchema = z.object({
+  name: z.string().trim().min(1, "Exercise name is required").max(100),
+  lastWeightKg: z
+    .number()
+    .min(0)
+    .max(1000)
+    .nullable()
+    .optional()
+    .default(null),
+  targetSets: z.string().trim().max(40).optional().default("3x10"),
+});
+
+export const weeklySplitDaySchema = z.object({
+  dayOfWeek: z.number().int().min(0).max(6),
+  splitName: z.string().trim().min(1, "Split name is required").max(80),
+  isRestDay: z.boolean().default(false),
+  exercises: z.array(splitExerciseTemplateSchema).max(30).default([]),
+});
+
+export const mealStapleSchema = z.object({
+  name: z.string().trim().min(1, "Meal name is required").max(100),
+  note: z.string().trim().max(80).optional().default(""),
+});
 
 export const userPreferencesSchema = z.object({
-  contextMode: contextModeSchema.optional(),
-  targetWeightKg: z.number().positive().max(500).nullable().optional(),
-  dailyCalorieTarget: z.number().int().positive().max(15000).nullable().optional(),
-  dailyProteinTarget: z.number().int().positive().max(1000).nullable().optional(),
-  defaultTimerMinutes: z.number().int().min(1).max(240).optional(),
-  nonNegotiables: z
-    .array(z.string().trim().min(1).max(100))
-    .max(20)
-    .optional(),
-  showMacroBars: z.boolean().optional(),
-  workoutSplits: z
+  essentials: z
     .array(z.string().trim().min(1).max(60))
     .max(20)
     .optional(),
+  weeklySplit: z.array(weeklySplitDaySchema).length(7).optional(),
+  mealStaples: z.array(mealStapleSchema).max(30).optional(),
+  targetWeightKg: z.number().positive().max(500).nullable().optional(),
 });
 
 export const updateUserPreferencesSchema = userPreferencesSchema.refine(

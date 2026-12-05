@@ -1,16 +1,12 @@
-export const STUDY_CONFIDENCES = [
-  "hard",
-  "medium",
-  "easy",
-  "mastered",
-] as const;
-export type StudyConfidence = (typeof STUDY_CONFIDENCES)[number];
-
 export const STUDY_ITEM_TYPES = ["concept", "problem", "resource"] as const;
 export type StudyItemType = (typeof STUDY_ITEM_TYPES)[number];
 
-export const STUDY_ITEM_STATUSES = ["backlog", "today", "done"] as const;
-export type StudyItemStatus = (typeof STUDY_ITEM_STATUSES)[number];
+export const DEFAULT_STUDY_TRACKS = [
+  { name: "DSA", color: "#10B981", order: 0 },
+  { name: "System Design", color: "#34D399", order: 1 },
+  { name: "Backend / TS", color: "#6366F1", order: 2 },
+  { name: "AI / Side Builds", color: "#F59E0B", order: 3 },
+] as const;
 
 const DATE_STR_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 

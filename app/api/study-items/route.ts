@@ -6,7 +6,8 @@ import {
   parseObjectId,
   requireAuth,
 } from "@/lib/api-helpers";
-import { isValidDateStr } from "@/lib/study-utils";
+import { normalizeStudyItem, type LegacyStudyItemDoc } from "@/lib/normalizers";
+import { DEFAULT_STUDY_TRACKS, isValidDateStr } from "@/lib/study-utils";
 import { createStudyItemSchema } from "@/lib/validations/study-item";
 import { StudyItem } from "@/models/StudyItem";
 import { StudyTrack } from "@/models/StudyTrack";
@@ -16,7 +17,6 @@ const HEATMAP_DAYS = 84; // 12 weeks
 interface HeatmapItemRef {
   id: string;
   title: string;
-  kind: "completed" | "reviewed";
 }
 
 interface HeatmapDayEntry {
@@ -36,33 +36,41 @@ export async function GET(request: NextRequest) {
       ? todayParam
       : getTodayDateString();
 
-    const [rawItems, tracks] = await Promise.all([
+    const [rawItems, existingTracks] = await Promise.all([
       StudyItem.find({ userId }).sort({ createdAt: -1 }).lean(),
       StudyTrack.find({ userId }).sort({ order: 1, createdAt: 1 }).lean(),
     ]);
 
-    // Normalize items safely so legacy documents without new fields render reliably
-    const items = rawItems.map((item) => ({
-      ...item,
-      _id: String(item._id),
-      userId: String(item.userId),
-      category: item.category || "General",
-      confidence: item.confidence ?? "hard",
-      trackId: item.trackId ? String(item.trackId) : null,
-      type: item.type ?? "concept",
-      status: item.status ?? "backlog",
-      scheduledDate: item.scheduledDate ?? null,
-      completedDate: item.completedDate ?? null,
-      spacedRepetition: item.spacedRepetition ?? false,
-      recallPrompt: item.recallPrompt ?? "",
-      links: Array.isArray(item.links) ? item.links : [],
-      focusedMinutes: item.focusedMinutes ?? 0,
-      reviewHistory: Array.isArray(item.reviewHistory)
-        ? item.reviewHistory
-        : [],
+    let tracks = existingTracks;
+    if (tracks.length === 0) {
+      await StudyTrack.insertMany(
+        DEFAULT_STUDY_TRACKS.map((t) => ({
+          userId,
+          name: t.name,
+          color: t.color,
+          order: t.order,
+        }))
+      );
+      tracks = await StudyTrack.find({ userId })
+        .sort({ order: 1, createdAt: 1 })
+        .lean();
+    }
+
+    const items = rawItems.map((item) =>
+      normalizeStudyItem(item as unknown as LegacyStudyItemDoc)
+    );
+
+    const serializedTracks = tracks.map((t) => ({
+      _id: String(t._id),
+      userId: String(t.userId),
+      name: t.name,
+      color: t.color,
+      order: t.order,
+      createdAt: t.createdAt
+        ? new Date(t.createdAt).toISOString()
+        : new Date().toISOString(),
     }));
 
-    // Build 84-day (12-week) daily-completion heatmap strictly from completedDate + reviewHistory
     const todayDate = parseISO(today);
     const startDate = subDays(todayDate, HEATMAP_DAYS - 1);
     const startKey = format(startDate, "yyyy-MM-dd");
@@ -75,6 +83,7 @@ export async function GET(request: NextRequest) {
 
     for (const item of items) {
       if (
+        item.done &&
         isValidDateStr(item.completedDate) &&
         item.completedDate >= startKey &&
         item.completedDate <= today &&
@@ -84,29 +93,14 @@ export async function GET(request: NextRequest) {
         heatmap[item.completedDate].items.push({
           id: item._id,
           title: item.title,
-          kind: "completed",
         });
-      }
-
-      for (const entry of item.reviewHistory) {
-        const entryKey = isValidDateStr(entry.dateStr)
-          ? entry.dateStr
-          : format(new Date(entry.date), "yyyy-MM-dd");
-        if (entryKey >= startKey && entryKey <= today && heatmap[entryKey]) {
-          heatmap[entryKey].count += 1;
-          heatmap[entryKey].items.push({
-            id: item._id,
-            title: item.title,
-            kind: "reviewed",
-          });
-        }
       }
     }
 
     return NextResponse.json({
       today,
       items,
-      tracks,
+      tracks: serializedTracks,
       heatmap,
     });
   } catch (error) {
@@ -128,42 +122,30 @@ export async function POST(request: NextRequest) {
         ? parseObjectId(parsed.trackId)
         : null;
 
-    const nextReviewDate =
-      parsed.spacedRepetition && !parsed.nextReviewDate
-        ? localToday
-        : parsed.nextReviewDate ?? undefined;
-
-    const scheduledDate =
-      parsed.status === "today"
-        ? parsed.scheduledDate ?? localToday
-        : parsed.scheduledDate ?? null;
-
-    const completedDate =
-      parsed.status === "done"
-        ? parsed.completedDate ?? localToday
-        : null;
+    const completedDate = parsed.done
+      ? (parsed.completedDate ?? localToday)
+      : null;
 
     const item = await StudyItem.create({
       userId,
-      title: parsed.title,
-      category: parsed.category,
-      resourceUrl: parsed.resourceUrl || undefined,
-      notes: parsed.notes || undefined,
-      confidence: parsed.confidence,
-      nextReviewDate,
       trackId: trackObjectId,
+      title: parsed.title,
       type: parsed.type,
-      status: parsed.status,
-      scheduledDate,
+      notes: parsed.notes,
+      link: parsed.link,
+      pinnedToToday: parsed.pinnedToToday,
+      done: parsed.done,
       completedDate,
-      spacedRepetition: parsed.spacedRepetition,
-      recallPrompt: parsed.recallPrompt,
-      links: parsed.links,
-      focusedMinutes: parsed.focusedMinutes,
-      reviewHistory: [],
     });
 
-    return NextResponse.json({ item: item.toObject() }, { status: 201 });
+    return NextResponse.json(
+      {
+        item: normalizeStudyItem(
+          item.toObject() as unknown as LegacyStudyItemDoc
+        ),
+      },
+      { status: 201 }
+    );
   } catch (error) {
     return handleApiError(error);
   }

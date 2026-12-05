@@ -1,5 +1,6 @@
 "use client";
 
+import { format } from "date-fns";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { fetchJson } from "@/lib/fetch-json";
@@ -8,77 +9,83 @@ import type {
   CreateWorkTaskInput,
   UpdateWorkTaskInput,
 } from "@/lib/validations/work-task";
-import type { WorkTaskStatus } from "@/models/WorkTask";
+import type { WorkTaskBucket } from "@/lib/work-utils";
 
 export interface WorkTaskDTO {
   _id: string;
   userId: string;
   title: string;
-  isTopThree: boolean;
-  status: WorkTaskStatus;
-  scheduledDate?: string;
-  focusedMinutes: number;
-  completedAt: string | null;
+  notes: string;
+  link: string;
+  bucket: WorkTaskBucket;
+  done: boolean;
+  completedDate: string | null;
+  scheduledDate: string | null;
+  pinnedToToday: boolean;
   createdAt: string;
   updatedAt: string;
 }
 
 export interface WorkTasksResponse {
-  date: string;
-  yesterdayDate: string;
   tasks: WorkTaskDTO[];
-  yesterdayCompletedTasks: WorkTaskDTO[];
 }
 
-export function workTasksQueryKey(date: string) {
-  return ["work-tasks", date] as const;
+export const WORK_TASKS_QUERY_KEY = ["work-tasks"] as const;
+
+function getLocalToday(): string {
+  return format(new Date(), "yyyy-MM-dd");
 }
 
-export function useWorkTasks(date: string) {
+export function useWorkTasks() {
   return useQuery({
-    queryKey: workTasksQueryKey(date),
-    queryFn: () =>
-      fetchJson<WorkTasksResponse>(
-        `/api/work-tasks?date=${encodeURIComponent(date)}`
-      ),
+    queryKey: WORK_TASKS_QUERY_KEY,
+    queryFn: () => fetchJson<WorkTasksResponse>("/api/work-tasks"),
   });
 }
 
-export function useCreateWorkTask(date: string) {
+export function useCreateWorkTask() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (input: Partial<CreateWorkTaskInput> & { title: string }) =>
-      offlineFetch<{ task: WorkTaskDTO }>("/api/work-tasks", {
+    mutationFn: (input: Partial<CreateWorkTaskInput> & { title: string }) => {
+      const localDate = input.localDate ?? getLocalToday();
+      return offlineFetch<{ task: WorkTaskDTO }>("/api/work-tasks", {
         method: "POST",
         body: {
-          scheduledDate: date,
           ...input,
+          localDate,
         },
-      }),
+      });
+    },
     onMutate: async (input) => {
-      const key = workTasksQueryKey(date);
-      await queryClient.cancelQueries({ queryKey: key });
-      const previous = queryClient.getQueryData<WorkTasksResponse>(key);
+      await queryClient.cancelQueries({ queryKey: WORK_TASKS_QUERY_KEY });
+      const previous =
+        queryClient.getQueryData<WorkTasksResponse>(WORK_TASKS_QUERY_KEY);
 
       if (previous) {
         const nowIso = new Date().toISOString();
+        const localDate = input.localDate ?? getLocalToday();
+        const bucket = input.bucket ?? "today";
+        const done = Boolean(input.done);
+
         const optimisticTask: WorkTaskDTO = {
           _id: `temp-${Date.now()}`,
           userId: "optimistic",
           title: input.title,
-          isTopThree: Boolean(input.isTopThree),
-          status: input.status ?? "todo",
-          scheduledDate: input.scheduledDate ?? date,
-          focusedMinutes: input.focusedMinutes ?? 0,
-          completedAt: input.status === "done" ? nowIso : null,
+          notes: input.notes ?? "",
+          link: input.link ?? "",
+          bucket,
+          done,
+          completedDate: done ? (input.completedDate ?? localDate) : null,
+          scheduledDate:
+            input.scheduledDate ?? (bucket === "today" ? localDate : null),
+          pinnedToToday: Boolean(input.pinnedToToday),
           createdAt: nowIso,
           updatedAt: nowIso,
         };
 
-        queryClient.setQueryData<WorkTasksResponse>(key, {
-          ...previous,
-          tasks: [...previous.tasks, optimisticTask],
+        queryClient.setQueryData<WorkTasksResponse>(WORK_TASKS_QUERY_KEY, {
+          tasks: [optimisticTask, ...previous.tasks],
         });
       }
 
@@ -86,19 +93,19 @@ export function useCreateWorkTask(date: string) {
     },
     onError: (error, _input, context) => {
       if (context?.previous) {
-        queryClient.setQueryData(workTasksQueryKey(date), context.previous);
+        queryClient.setQueryData(WORK_TASKS_QUERY_KEY, context.previous);
       }
       toast.error(error.message || "Could not create task");
     },
     onSettled: () => {
       if (typeof navigator === "undefined" || navigator.onLine) {
-        queryClient.invalidateQueries({ queryKey: workTasksQueryKey(date) });
+        queryClient.invalidateQueries({ queryKey: WORK_TASKS_QUERY_KEY });
       }
     },
   });
 }
 
-export function useUpdateWorkTask(date: string) {
+export function useUpdateWorkTask() {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -108,50 +115,36 @@ export function useUpdateWorkTask(date: string) {
     }: {
       id: string;
       data: UpdateWorkTaskInput;
-    }) =>
-      offlineFetch<{ task: WorkTaskDTO }>(`/api/work-tasks/${id}`, {
+    }) => {
+      const localDate = data.localDate ?? getLocalToday();
+      return offlineFetch<{ task: WorkTaskDTO }>(`/api/work-tasks/${id}`, {
         method: "PATCH",
-        body: data,
-      }),
+        body: { ...data, localDate },
+      });
+    },
     onMutate: async ({ id, data }) => {
-      const key = workTasksQueryKey(date);
-      await queryClient.cancelQueries({ queryKey: key });
-      const previous = queryClient.getQueryData<WorkTasksResponse>(key);
+      await queryClient.cancelQueries({ queryKey: WORK_TASKS_QUERY_KEY });
+      const previous =
+        queryClient.getQueryData<WorkTasksResponse>(WORK_TASKS_QUERY_KEY);
 
       if (previous) {
-        if (data.isTopThree === true) {
-          const existingTopThreeCount = previous.tasks.filter(
-            (t) => t.isTopThree && t._id !== id
-          ).length;
-          if (existingTopThreeCount >= 3) {
-            throw new Error("Top 3 limit reached — unstar one first.");
-          }
-        }
-
-        queryClient.setQueryData<WorkTasksResponse>(key, {
-          ...previous,
+        const localDate = data.localDate ?? getLocalToday();
+        queryClient.setQueryData<WorkTasksResponse>(WORK_TASKS_QUERY_KEY, {
           tasks: previous.tasks.map((task) => {
             if (task._id !== id) return task;
-            const nextStatus = data.status ?? task.status;
-            const nextFocused =
-              data.incrementFocusedMinutes !== undefined
-                ? task.focusedMinutes + data.incrementFocusedMinutes
-                : (data.focusedMinutes ?? task.focusedMinutes);
-
+            const nextDone = data.done ?? task.done;
+            const nextCompletedDate =
+              data.done === true
+                ? (data.completedDate ?? localDate)
+                : data.done === false
+                  ? null
+                  : task.completedDate;
             return {
               ...task,
               ...data,
-              focusedMinutes: nextFocused,
-              scheduledDate:
-                data.scheduledDate === null
-                  ? undefined
-                  : (data.scheduledDate ?? task.scheduledDate),
-              completedAt:
-                data.status !== undefined
-                  ? nextStatus === "done"
-                    ? new Date().toISOString()
-                    : null
-                  : task.completedAt,
+              done: nextDone,
+              completedDate: nextCompletedDate,
+              updatedAt: new Date().toISOString(),
             };
           }),
         });
@@ -161,19 +154,19 @@ export function useUpdateWorkTask(date: string) {
     },
     onError: (error, _variables, context) => {
       if (context?.previous) {
-        queryClient.setQueryData(workTasksQueryKey(date), context.previous);
+        queryClient.setQueryData(WORK_TASKS_QUERY_KEY, context.previous);
       }
       toast.error(error.message || "Could not update task");
     },
     onSettled: () => {
       if (typeof navigator === "undefined" || navigator.onLine) {
-        queryClient.invalidateQueries({ queryKey: workTasksQueryKey(date) });
+        queryClient.invalidateQueries({ queryKey: WORK_TASKS_QUERY_KEY });
       }
     },
   });
 }
 
-export function useDeleteWorkTask(date: string) {
+export function useDeleteWorkTask() {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -182,13 +175,12 @@ export function useDeleteWorkTask(date: string) {
         method: "DELETE",
       }),
     onMutate: async (task) => {
-      const key = workTasksQueryKey(date);
-      await queryClient.cancelQueries({ queryKey: key });
-      const previous = queryClient.getQueryData<WorkTasksResponse>(key);
+      await queryClient.cancelQueries({ queryKey: WORK_TASKS_QUERY_KEY });
+      const previous =
+        queryClient.getQueryData<WorkTasksResponse>(WORK_TASKS_QUERY_KEY);
 
       if (previous) {
-        queryClient.setQueryData<WorkTasksResponse>(key, {
-          ...previous,
+        queryClient.setQueryData<WorkTasksResponse>(WORK_TASKS_QUERY_KEY, {
           tasks: previous.tasks.filter((t) => t._id !== task._id),
         });
       }
@@ -206,15 +198,19 @@ export function useDeleteWorkTask(date: string) {
                 method: "POST",
                 body: {
                   title: deletedTask.title,
-                  isTopThree: deletedTask.isTopThree,
-                  status: deletedTask.status,
-                  scheduledDate: deletedTask.scheduledDate ?? date,
-                  focusedMinutes: deletedTask.focusedMinutes,
+                  notes: deletedTask.notes,
+                  link: deletedTask.link,
+                  bucket: deletedTask.bucket,
+                  done: deletedTask.done,
+                  completedDate: deletedTask.completedDate,
+                  scheduledDate: deletedTask.scheduledDate,
+                  pinnedToToday: deletedTask.pinnedToToday,
+                  localDate: getLocalToday(),
                 },
               });
               if (typeof navigator === "undefined" || navigator.onLine) {
                 queryClient.invalidateQueries({
-                  queryKey: workTasksQueryKey(date),
+                  queryKey: WORK_TASKS_QUERY_KEY,
                 });
               }
             } catch (err) {
@@ -228,13 +224,13 @@ export function useDeleteWorkTask(date: string) {
     },
     onError: (error, _task, context) => {
       if (context?.previous) {
-        queryClient.setQueryData(workTasksQueryKey(date), context.previous);
+        queryClient.setQueryData(WORK_TASKS_QUERY_KEY, context.previous);
       }
       toast.error(error.message || "Could not delete task");
     },
     onSettled: () => {
       if (typeof navigator === "undefined" || navigator.onLine) {
-        queryClient.invalidateQueries({ queryKey: workTasksQueryKey(date) });
+        queryClient.invalidateQueries({ queryKey: WORK_TASKS_QUERY_KEY });
       }
     },
   });

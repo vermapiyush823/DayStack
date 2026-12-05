@@ -6,18 +6,20 @@ import {
   type Model,
   type Types,
 } from "mongoose";
+import { WORK_TASK_BUCKETS, type WorkTaskBucket } from "@/lib/work-utils";
 
-export const WORK_TASK_STATUSES = ["todo", "doing", "done", "blocked"] as const;
-export type WorkTaskStatus = (typeof WORK_TASK_STATUSES)[number];
+export { WORK_TASK_BUCKETS, type WorkTaskBucket };
 
 export interface IWorkTask extends Document {
   userId: Types.ObjectId;
   title: string;
-  isTopThree: boolean;
-  status: WorkTaskStatus;
-  scheduledDate?: string;
-  focusedMinutes: number;
-  completedAt: Date | null;
+  notes: string;
+  link: string;
+  bucket: WorkTaskBucket;
+  done: boolean;
+  completedDate: string | null;
+  scheduledDate: string | null;
+  pinnedToToday: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -35,28 +37,38 @@ const WorkTaskSchema = new Schema<IWorkTask>(
       required: true,
       trim: true,
     },
-    isTopThree: {
+    notes: {
+      type: String,
+      default: "",
+    },
+    link: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+    bucket: {
+      type: String,
+      enum: WORK_TASK_BUCKETS,
+      default: "today",
+      index: true,
+    },
+    done: {
       type: Boolean,
       default: false,
+      index: true,
     },
-    status: {
+    completedDate: {
       type: String,
-      enum: WORK_TASK_STATUSES,
-      default: "todo",
+      default: null,
     },
     scheduledDate: {
       type: String,
-      index: true,
-      match: /^\d{4}-\d{2}-\d{2}$/,
-    },
-    focusedMinutes: {
-      type: Number,
-      default: 0,
-      min: 0,
-    },
-    completedAt: {
-      type: Date,
       default: null,
+      index: true,
+    },
+    pinnedToToday: {
+      type: Boolean,
+      default: false,
     },
   },
   {
@@ -64,7 +76,7 @@ const WorkTaskSchema = new Schema<IWorkTask>(
   }
 );
 
-WorkTaskSchema.index({ userId: 1, scheduledDate: 1 });
+WorkTaskSchema.index({ userId: 1, bucket: 1, done: 1 });
 
 export const WorkTask: Model<IWorkTask> =
   (models.WorkTask as Model<IWorkTask>) ||

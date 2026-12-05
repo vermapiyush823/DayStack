@@ -6,96 +6,63 @@ import {
   type Model,
   type Types,
 } from "mongoose";
-import {
-  FUEL_CHECKS,
-  MEAL_TAGS,
-  WORKOUT_FEELS,
-  type FuelCheck,
-  type MealTag,
-  type WorkoutFeel,
-} from "@/lib/fitness-utils";
+import { WORKOUT_FEELS, type WorkoutFeel } from "@/lib/fitness-utils";
 
-export {
-  FUEL_CHECKS,
-  MEAL_TAGS,
-  WORKOUT_FEELS,
-  type FuelCheck,
-  type MealTag,
-  type WorkoutFeel,
-};
+export { WORKOUT_FEELS, type WorkoutFeel };
 
-export interface IMealEntry {
+export interface ILoggedMeal {
   name: string;
   calories?: number | null;
   protein?: number | null;
-  tag?: MealTag | null;
 }
 
-export interface IWorkoutSet {
-  reps?: number | null;
-  weightKg?: number | null;
-}
-
-export interface IWorkoutExercise {
+export interface ICompletedExercise {
   name: string;
-  sets: IWorkoutSet[];
+  weightKg?: number | null;
+  done: boolean;
 }
 
 export interface IWorkoutLog {
-  logged: boolean;
-  splitName?: string;
+  completed: boolean;
+  splitName: string;
   feel?: WorkoutFeel | null;
-  note?: string;
-  exercises: IWorkoutExercise[];
+  note: string;
+  completedExercises: ICompletedExercise[];
 }
 
 export interface IDailyLog extends Document {
   userId: Types.ObjectId;
   date: string;
+  completedEssentials: string[];
   isRestDay: boolean;
-  energyRating?: number | null;
   bodyWeightKg: number | null;
-  completedHabits: string[];
-  fuelCheck?: FuelCheck | null;
-  meals: IMealEntry[];
-  workout?: IWorkoutLog;
+  loggedMeals: ILoggedMeal[];
+  workout: IWorkoutLog;
   createdAt: Date;
   updatedAt: Date;
 }
 
-const MealEntrySchema = new Schema<IMealEntry>(
+const LoggedMealSchema = new Schema<ILoggedMeal>(
   {
     name: { type: String, required: true, trim: true },
     calories: { type: Number, min: 0, default: null },
     protein: { type: Number, min: 0, default: null },
-    tag: {
-      type: String,
-      enum: [...MEAL_TAGS, null],
-      default: null,
-    },
   },
   { _id: false }
 );
 
-const WorkoutSetSchema = new Schema<IWorkoutSet>(
-  {
-    reps: { type: Number, min: 0, default: null },
-    weightKg: { type: Number, min: 0, default: null },
-  },
-  { _id: false }
-);
-
-const WorkoutExerciseSchema = new Schema<IWorkoutExercise>(
+const CompletedExerciseSchema = new Schema<ICompletedExercise>(
   {
     name: { type: String, required: true, trim: true },
-    sets: { type: [WorkoutSetSchema], default: [] },
+    weightKg: { type: Number, min: 0, default: null },
+    done: { type: Boolean, default: false },
   },
   { _id: false }
 );
 
 const WorkoutLogSchema = new Schema<IWorkoutLog>(
   {
-    logged: { type: Boolean, default: false },
+    completed: { type: Boolean, default: false },
     splitName: { type: String, trim: true, default: "" },
     feel: {
       type: String,
@@ -103,7 +70,7 @@ const WorkoutLogSchema = new Schema<IWorkoutLog>(
       default: null,
     },
     note: { type: String, trim: true, default: "" },
-    exercises: { type: [WorkoutExerciseSchema], default: [] },
+    completedExercises: { type: [CompletedExerciseSchema], default: [] },
   },
   { _id: false }
 );
@@ -120,42 +87,31 @@ const DailyLogSchema = new Schema<IDailyLog>(
       required: true,
       match: /^\d{4}-\d{2}-\d{2}$/,
     },
+    completedEssentials: {
+      type: [String],
+      default: [],
+    },
     isRestDay: {
       type: Boolean,
       default: false,
-    },
-    energyRating: {
-      type: Number,
-      min: 1,
-      max: 5,
-      default: null,
     },
     bodyWeightKg: {
       type: Number,
       min: 0,
       default: null,
     },
-    completedHabits: {
-      type: [String],
-      default: [],
-    },
-    fuelCheck: {
-      type: String,
-      enum: [...FUEL_CHECKS, null],
-      default: null,
-    },
-    meals: {
-      type: [MealEntrySchema],
+    loggedMeals: {
+      type: [LoggedMealSchema],
       default: [],
     },
     workout: {
       type: WorkoutLogSchema,
       default: () => ({
-        logged: false,
+        completed: false,
         splitName: "",
         feel: null,
         note: "",
-        exercises: [],
+        completedExercises: [],
       }),
     },
   },

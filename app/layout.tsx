@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import { Toaster } from "sonner";
 import { QueryProvider } from "@/components/providers/QueryProvider";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
 
 const inter = Inter({
@@ -17,11 +16,11 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "DayStack — Personal Command Center",
-    template: "%s | DayStack",
+    default: "DayStack",
+    template: "%s · DayStack",
   },
   description:
-    "Personal command-center PWA unifying daily Work, Study, and Fitness tracking.",
+    "Ultra-mobile daily command center for Today, Prep, Gym, and Work.",
   applicationName: "DayStack",
   appleWebApp: {
     capable: true,
@@ -39,6 +38,8 @@ export const viewport: Viewport = {
   colorScheme: "dark",
   width: "device-width",
   initialScale: 1,
+  maximumScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({
@@ -49,12 +50,20 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`dark ${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}
+      className={`dark ${inter.variable} ${jetbrainsMono.variable} h-[100dvh] overflow-hidden antialiased`}
     >
-      <body className="min-h-full bg-[#09090B] text-zinc-100 flex flex-col">
+      <body className="h-[100dvh] overflow-hidden overscroll-y-none bg-[#09090B] text-zinc-100 flex flex-col">
         <QueryProvider>
-          <TooltipProvider delayDuration={200}>{children}</TooltipProvider>
-          <Toaster position="bottom-right" theme="dark" richColors />
+          {children}
+          <Toaster
+            position="top-center"
+            theme="dark"
+            richColors
+            toastOptions={{
+              className:
+                "border border-[#27272A] bg-[#18181B] text-zinc-100 shadow-xl",
+            }}
+          />
         </QueryProvider>
       </body>
     </html>

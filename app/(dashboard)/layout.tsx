@@ -3,14 +3,6 @@ import { redirect } from "next/navigation";
 import { auth, signOut } from "@/auth";
 import { AppShell } from "@/components/shell/AppShell";
 
-function formatTopBarDate(date: Date): string {
-  const iso = date.toISOString().slice(0, 10);
-  const weekday = date
-    .toLocaleDateString("en-US", { weekday: "short" })
-    .toUpperCase();
-  return `${iso} · ${weekday}`;
-}
-
 async function AuthenticatedShell({
   children,
 }: {
@@ -22,8 +14,6 @@ async function AuthenticatedShell({
     redirect("/login");
   }
 
-  const formattedDate = formatTopBarDate(new Date());
-
   async function handleSignOut() {
     "use server";
     await signOut({ redirectTo: "/login" });
@@ -31,7 +21,6 @@ async function AuthenticatedShell({
 
   return (
     <AppShell
-      formattedDate={formattedDate}
       user={{
         name: session.user.name,
         email: session.user.email,
@@ -52,7 +41,7 @@ export default function DashboardLayout({
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#09090B] font-mono text-xs text-zinc-500">
+        <div className="flex h-[100dvh] items-center justify-center bg-[#09090B] font-mono text-xs text-zinc-500">
           Loading DayStack...
         </div>
       }

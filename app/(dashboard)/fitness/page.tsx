@@ -1,5 +1,5 @@
-import { FitnessWorkspace } from "@/components/fitness/FitnessWorkspace";
+import { redirect } from "next/navigation";
 
-export default function FitnessPage() {
-  return <FitnessWorkspace />;
+export default function LegacyFitnessPage() {
+  redirect("/gym");
 }

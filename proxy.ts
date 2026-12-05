@@ -26,11 +26,13 @@ export default auth((req) => {
   const isProtectedRoute =
     pathname === "/" ||
     pathname.startsWith("/dashboard") ||
+    pathname.startsWith("/prep") ||
+    pathname.startsWith("/gym") ||
+    pathname.startsWith("/work") ||
     pathname.startsWith("/study") ||
     pathname.startsWith("/fitness") ||
-    pathname.startsWith("/gym") ||
-    pathname.startsWith("/review") ||
     pathname.startsWith("/settings") ||
+    pathname.startsWith("/profile") ||
     pathname.startsWith("/api/");
 
   if (isProtectedRoute && !isAuthenticated) {

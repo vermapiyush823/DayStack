@@ -1,50 +1,63 @@
-import type { ContextMode } from "@/models/User";
+export type AppTabId = "today" | "prep" | "gym" | "work";
 
-export interface NavItem {
+export interface AppTabItem {
+  id: AppTabId;
   label: string;
   href: string;
-  icon: "today" | "study" | "gym" | "review" | "settings";
-  badge?: string;
+  accentText: string;
+  accentBg: string;
+  accentBorder: string;
+  dotColor: string;
 }
 
-export const DESKTOP_NAV_ITEMS: NavItem[] = [
-  { label: "Today", href: "/", icon: "today" },
-  { label: "Study Queue", href: "/study", icon: "study" },
-  { label: "Fitness", href: "/fitness", icon: "gym" },
-  { label: "Weekly Review", href: "/review", icon: "review" },
-  { label: "Settings", href: "/settings", icon: "settings" },
+export const APP_TABS: AppTabItem[] = [
+  {
+    id: "today",
+    label: "Today",
+    href: "/",
+    accentText: "text-zinc-50",
+    accentBg: "bg-zinc-800/70",
+    accentBorder: "border-zinc-700",
+    dotColor: "bg-zinc-100",
+  },
+  {
+    id: "prep",
+    label: "Prep",
+    href: "/prep",
+    accentText: "text-emerald-400",
+    accentBg: "bg-emerald-500/15",
+    accentBorder: "border-emerald-500/40",
+    dotColor: "bg-emerald-400",
+  },
+  {
+    id: "gym",
+    label: "Gym",
+    href: "/gym",
+    accentText: "text-amber-400",
+    accentBg: "bg-amber-500/15",
+    accentBorder: "border-amber-500/40",
+    dotColor: "bg-amber-400",
+  },
+  {
+    id: "work",
+    label: "Work",
+    href: "/work",
+    accentText: "text-indigo-400",
+    accentBg: "bg-indigo-500/15",
+    accentBorder: "border-indigo-500/40",
+    dotColor: "bg-indigo-400",
+  },
 ];
 
-export const CONTEXT_MODE_OPTIONS: {
-  value: ContextMode;
-  label: string;
-  hint: string;
-  dotClass: string;
-}[] = [
-  {
-    value: "normal",
-    label: "Normal",
-    hint: "Balanced Work, Study & Fitness targets",
-    dotClass: "bg-emerald-400",
-  },
-  {
-    value: "crunch",
-    label: "Crunch",
-    hint: "Deep Work priority, maintenance fitness",
-    dotClass: "bg-indigo-400",
-  },
-  {
-    value: "travel",
-    label: "Travel",
-    hint: "Portable habits & minimal equipment",
-    dotClass: "bg-amber-400",
-  },
-  {
-    value: "rest",
-    label: "Rest Day",
-    hint: "Recovery, light review & hydration",
-    dotClass: "bg-zinc-400",
-  },
-];
-
-export type MobilePillarTab = "today" | "work" | "study" | "fitness";
+export function resolveTabFromPathname(pathname: string): AppTabId {
+  if (pathname.startsWith("/prep") || pathname.startsWith("/study")) {
+    return "prep";
+  }
+  if (pathname.startsWith("/gym") || pathname.startsWith("/fitness")) {
+    return "gym";
+  }
+  if (pathname.startsWith("/work")) {
+    return "work";
+  }
+  return "today";
+}
