@@ -1,5 +1,6 @@
 import {
   Schema,
+  deleteModel,
   model,
   models,
   type Document,
@@ -77,6 +78,11 @@ const WorkTaskSchema = new Schema<IWorkTask>(
 );
 
 WorkTaskSchema.index({ userId: 1, bucket: 1, done: 1 });
+
+const existingWorkTask = models.WorkTask as Model<IWorkTask> | undefined;
+if (existingWorkTask && !existingWorkTask.schema.path("bucket")) {
+  deleteModel("WorkTask");
+}
 
 export const WorkTask: Model<IWorkTask> =
   (models.WorkTask as Model<IWorkTask>) ||

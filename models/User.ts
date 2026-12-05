@@ -1,4 +1,11 @@
-import { Schema, model, models, type Document, type Model } from "mongoose";
+import {
+  Schema,
+  deleteModel,
+  model,
+  models,
+  type Document,
+  type Model,
+} from "mongoose";
 import {
   DEFAULT_ESSENTIALS,
   DEFAULT_MEAL_STAPLES,
@@ -110,6 +117,11 @@ const UserSchema = new Schema<IUser>(
     timestamps: true,
   }
 );
+
+const existingUser = models.User as Model<IUser> | undefined;
+if (existingUser && !existingUser.schema.path("preferences.weeklySplit")) {
+  deleteModel("User");
+}
 
 export const User: Model<IUser> =
   (models.User as Model<IUser>) || model<IUser>("User", UserSchema);

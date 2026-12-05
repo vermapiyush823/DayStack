@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import {
   DAY_NAMES_FULL,
   DAY_NAMES_SHORT,
+  type SplitExerciseTemplate,
   type WeeklySplitDay,
 } from "@/lib/fitness-utils";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
@@ -18,7 +19,15 @@ interface WeeklySplitEditorSheetProps {
   onOpenChange: (open: boolean) => void;
   weeklySplit: WeeklySplitDay[];
   initialDayOfWeek?: number;
-  onSaveSplit: (nextSplit: WeeklySplitDay[]) => void;
+  onSaveSplit: (nextSplit: WeeklySplitDay[]) => Promise<unknown> | void;
+}
+
+function parseWeightInput(raw: string): number | null {
+  const normalized = raw.trim().replace(",", ".").replace(/kg$/i, "").trim();
+  if (!normalized) return null;
+  const num = Number(normalized);
+  if (Number.isNaN(num) || num < 0 || num > 1000) return null;
+  return Math.round(num * 100) / 100;
 }
 
 function WeeklySplitEditorBody({
@@ -29,7 +38,7 @@ function WeeklySplitEditorBody({
 }: {
   weeklySplit: WeeklySplitDay[];
   initialDayOfWeek: number;
-  onSaveSplit: (nextSplit: WeeklySplitDay[]) => void;
+  onSaveSplit: (nextSplit: WeeklySplitDay[]) => Promise<unknown> | void;
   onClose: () => void;
 }) {
   const [draft, setDraft] = useState<WeeklySplitDay[]>(() =>
@@ -42,6 +51,7 @@ function WeeklySplitEditorBody({
   const [newExName, setNewExName] = useState("");
   const [newExSets, setNewExSets] = useState("3x10");
   const [newExWeight, setNewExWeight] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
 
   const currentDay =
     draft.find((d) => d.dayOfWeek === selectedDay) ?? draft[0];
@@ -52,26 +62,27 @@ function WeeklySplitEditorBody({
     );
   };
 
-  const handleAddExercise = (e: React.FormEvent) => {
-    e.preventDefault();
+  const buildPendingExercise = (): SplitExerciseTemplate | null => {
     const name = newExName.trim();
-    if (!name || !currentDay) return;
+    if (!name) return null;
+    return {
+      name,
+      targetSets: newExSets.trim() || "3x10",
+      lastWeightKg: parseWeightInput(newExWeight),
+    };
+  };
 
-    const weightVal = newExWeight.trim() ? Number(newExWeight) : null;
+  const handleAddExercise = () => {
+    const pending = buildPendingExercise();
+    if (!pending || !currentDay) return;
+
     updateCurrentDay({
       isRestDay: false,
-      exercises: [
-        ...currentDay.exercises,
-        {
-          name,
-          targetSets: newExSets.trim() || "3x10",
-          lastWeightKg:
-            weightVal !== null && !Number.isNaN(weightVal) ? weightVal : null,
-        },
-      ],
+      exercises: [...currentDay.exercises, pending],
     });
     setNewExName("");
     setNewExWeight("");
+    toast.success(`Added ${pending.name}`);
   };
 
   const handleRemoveExercise = (idx: number) => {
@@ -81,15 +92,43 @@ function WeeklySplitEditorBody({
     });
   };
 
-  const handleSave = () => {
-    const cleaned = draft.map((day) => ({
+  const handleSave = async () => {
+    const pending = buildPendingExercise();
+    const nextDraft = pending
+      ? draft.map((day) =>
+          day.dayOfWeek === selectedDay
+            ? {
+                ...day,
+                isRestDay: false,
+                exercises: [...day.exercises, pending],
+              }
+            : day
+        )
+      : draft;
+
+    const cleaned = nextDraft.map((day) => ({
       ...day,
       splitName:
         day.splitName.trim() || (day.isRestDay ? "Rest Day" : "Workout"),
     }));
-    onSaveSplit(cleaned);
-    toast.success("Weekly split updated");
-    onClose();
+
+    setIsSaving(true);
+    try {
+      await onSaveSplit(cleaned);
+      toast.success("Weekly split updated");
+      onClose();
+    } catch {
+      // Error toast is handled by useUpdateUserPreferences
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleAddKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      handleAddExercise();
+    }
   };
 
   return (
@@ -191,38 +230,60 @@ function WeeklySplitEditorBody({
               </div>
             ))}
 
-            <form onSubmit={handleAddExercise} className="space-y-2 pt-1">
+            <div className="space-y-2 rounded-xl border border-[#27272A]/80 bg-[#09090B]/50 p-3">
+              <p className="text-[11px] font-medium text-zinc-400">
+                Add Exercise
+              </p>
               <Input
                 value={newExName}
                 onChange={(e) => setNewExName(e.target.value)}
+                onKeyDown={handleAddKeyDown}
                 placeholder="Exercise name (e.g. Bench Press)"
                 className="h-11 border-[#27272A] bg-[#09090B] text-sm text-zinc-100 select-text"
               />
-              <div className="flex gap-2">
-                <Input
-                  value={newExSets}
-                  onChange={(e) => setNewExSets(e.target.value)}
-                  placeholder="3x10"
-                  className="h-11 flex-1 border-[#27272A] bg-[#09090B] font-mono text-xs text-zinc-100 select-text"
-                />
-                <Input
-                  type="number"
-                  step="0.5"
-                  inputMode="decimal"
-                  value={newExWeight}
-                  onChange={(e) => setNewExWeight(e.target.value)}
-                  placeholder="kg"
-                  className="h-11 w-24 border-[#27272A] bg-[#09090B] font-mono text-xs text-zinc-100 select-text"
-                />
+              <div className="flex items-end gap-2">
+                <div className="flex-1 space-y-1">
+                  <label className="block text-[10px] font-medium text-zinc-500">
+                    Sets &amp; Reps
+                  </label>
+                  <Input
+                    value={newExSets}
+                    onChange={(e) => setNewExSets(e.target.value)}
+                    onKeyDown={handleAddKeyDown}
+                    placeholder="3x10"
+                    className="h-11 border-[#27272A] bg-[#09090B] font-mono text-xs text-zinc-100 select-text"
+                  />
+                </div>
+                <div className="w-28 space-y-1">
+                  <label className="block text-[10px] font-medium text-zinc-500">
+                    Weight (optional)
+                  </label>
+                  <div className="relative flex items-center">
+                    <Input
+                      type="text"
+                      inputMode="decimal"
+                      value={newExWeight}
+                      onChange={(e) => setNewExWeight(e.target.value)}
+                      onKeyDown={handleAddKeyDown}
+                      placeholder="0"
+                      className="h-11 border-[#27272A] bg-[#09090B] pr-8 font-mono text-xs text-zinc-100 select-text"
+                    />
+                    <span className="pointer-events-none absolute right-2.5 font-mono text-[11px] text-zinc-500">
+                      kg
+                    </span>
+                  </div>
+                </div>
                 <Button
-                  type="submit"
+                  type="button"
+                  onClick={handleAddExercise}
                   disabled={!newExName.trim()}
-                  className="h-11 rounded-xl bg-amber-500 px-3.5 text-zinc-950 hover:bg-amber-400"
+                  aria-label="Add exercise"
+                  className="h-11 shrink-0 rounded-xl bg-amber-500 px-3.5 text-zinc-950 hover:bg-amber-400 active:scale-[0.95]"
                 >
                   <Plus className="h-4 w-4" />
                 </Button>
               </div>
-            </form>
+            </div>
           </div>
         </div>
       )}
@@ -230,9 +291,10 @@ function WeeklySplitEditorBody({
       <Button
         type="button"
         onClick={handleSave}
+        disabled={isSaving}
         className="min-h-[48px] w-full rounded-xl bg-amber-500 text-sm font-semibold text-zinc-950 hover:bg-amber-400 active:scale-[0.98]"
       >
-        Save Weekly Split
+        {isSaving ? "Saving..." : "Save Weekly Split"}
       </Button>
     </div>
   );

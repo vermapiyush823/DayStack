@@ -1,5 +1,6 @@
 import {
   Schema,
+  deleteModel,
   model,
   models,
   type Document,
@@ -79,6 +80,11 @@ const StudyItemSchema = new Schema<IStudyItem>(
 
 StudyItemSchema.index({ userId: 1, completedDate: 1 });
 StudyItemSchema.index({ userId: 1, trackId: 1 });
+
+const existingStudyItem = models.StudyItem as Model<IStudyItem> | undefined;
+if (existingStudyItem && !existingStudyItem.schema.path("pinnedToToday")) {
+  deleteModel("StudyItem");
+}
 
 export const StudyItem: Model<IStudyItem> =
   (models.StudyItem as Model<IStudyItem>) ||

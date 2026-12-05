@@ -282,10 +282,15 @@ export function TodayDashboard() {
   const handleQuickCompleteWorkout = (e: React.MouseEvent) => {
     e.stopPropagation();
     const nextCompleted = !dailyLog.workout.completed;
-    const activeSplit =
-      weeklySplit.find(
-        (s) => s.splitName.toLowerCase() === displaySplitName.toLowerCase()
-      ) ?? scheduledDay;
+    const hasSplitOverride =
+      Boolean(dailyLog.workout.splitName?.trim()) &&
+      dailyLog.workout.splitName.trim().toLowerCase() !==
+        scheduledDay.splitName.toLowerCase();
+    const activeSplit = hasSplitOverride
+      ? (weeklySplit.find(
+          (s) => s.splitName.toLowerCase() === displaySplitName.toLowerCase()
+        ) ?? scheduledDay)
+      : scheduledDay;
 
     const existingExercises = dailyLog.workout.completedExercises ?? [];
     const nextExercises =

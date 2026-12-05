@@ -1,5 +1,6 @@
 import {
   Schema,
+  deleteModel,
   model,
   models,
   type Document,
@@ -121,6 +122,14 @@ const DailyLogSchema = new Schema<IDailyLog>(
 );
 
 DailyLogSchema.index({ userId: 1, date: 1 }, { unique: true });
+
+const existingDailyLog = models.DailyLog as Model<IDailyLog> | undefined;
+if (
+  existingDailyLog &&
+  !existingDailyLog.schema.path("completedEssentials")
+) {
+  deleteModel("DailyLog");
+}
 
 export const DailyLog: Model<IDailyLog> =
   (models.DailyLog as Model<IDailyLog>) ||

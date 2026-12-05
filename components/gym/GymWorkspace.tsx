@@ -134,10 +134,15 @@ export function GymWorkspace() {
 
   const activeSplitName =
     dailyLog.workout.splitName?.trim() || scheduledDay.splitName;
-  const activeSplitDay =
-    weeklySplit.find(
-      (d) => d.splitName.toLowerCase() === activeSplitName.toLowerCase()
-    ) ?? scheduledDay;
+  const hasSplitOverride =
+    Boolean(dailyLog.workout.splitName?.trim()) &&
+    dailyLog.workout.splitName.trim().toLowerCase() !==
+      scheduledDay.splitName.toLowerCase();
+  const activeSplitDay = hasSplitOverride
+    ? (weeklySplit.find(
+        (d) => d.splitName.toLowerCase() === activeSplitName.toLowerCase()
+      ) ?? scheduledDay)
+    : scheduledDay;
 
   const effectiveIsRestDay =
     dailyLog.isRestDay ||
@@ -776,7 +781,9 @@ export function GymWorkspace() {
         onOpenChange={setSplitEditorOpen}
         weeklySplit={weeklySplit}
         initialDayOfWeek={dayOfWeek}
-        onSaveSplit={(nextSplit) => updatePrefs.mutate({ weeklySplit: nextSplit })}
+        onSaveSplit={(nextSplit) =>
+          updatePrefs.mutateAsync({ weeklySplit: nextSplit })
+        }
       />
     </div>
   );

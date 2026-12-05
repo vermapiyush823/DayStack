@@ -310,7 +310,9 @@ export default function SettingsPage() {
         open={splitEditorOpen}
         onOpenChange={setSplitEditorOpen}
         weeklySplit={weeklySplit}
-        onSaveSplit={(nextSplit) => updatePrefs.mutate({ weeklySplit: nextSplit })}
+        onSaveSplit={(nextSplit) =>
+          updatePrefs.mutateAsync({ weeklySplit: nextSplit })
+        }
       />
     </div>
   );

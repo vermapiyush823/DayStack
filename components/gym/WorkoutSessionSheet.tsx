@@ -85,10 +85,15 @@ export function WorkoutSessionSheet({
 
   const activeSplitName =
     dailyLog.workout.splitName?.trim() || scheduledDay.splitName;
-  const matchedSplit =
-    allSplits.find(
-      (s) => s.splitName.toLowerCase() === activeSplitName.toLowerCase()
-    ) ?? scheduledDay;
+  const hasSplitOverride =
+    Boolean(dailyLog.workout.splitName?.trim()) &&
+    dailyLog.workout.splitName.trim().toLowerCase() !==
+      scheduledDay.splitName.toLowerCase();
+  const matchedSplit = hasSplitOverride
+    ? (allSplits.find(
+        (s) => s.splitName.toLowerCase() === activeSplitName.toLowerCase()
+      ) ?? scheduledDay)
+    : scheduledDay;
 
   const isRest = dailyLog.isRestDay || (scheduledDay.isRestDay && !dailyLog.workout.splitName);
   const exercises = resolveActiveWorkoutExercises(dailyLog, matchedSplit);

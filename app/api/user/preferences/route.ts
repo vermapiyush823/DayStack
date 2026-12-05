@@ -50,22 +50,23 @@ export async function GET() {
 
 export async function PATCH(request: NextRequest) {
   try {
-    const { userId, errorResponse } = await requireAuth();
+    const { userId, user, errorResponse } = await requireAuth();
     if (errorResponse) return errorResponse;
 
     const body = await request.json();
     const parsed = updateUserPreferencesSchema.parse(body);
 
-    const updateSet: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(parsed)) {
-      if (value !== undefined) {
-        updateSet[`preferences.${key}`] = value;
-      }
-    }
+    const existingPrefs = normalizeUserPreferences(
+      user.preferences as Parameters<typeof normalizeUserPreferences>[0]
+    );
+    const nextPrefs = normalizeUserPreferences({
+      ...existingPrefs,
+      ...parsed,
+    });
 
     const updated = await User.findOneAndUpdate(
       { _id: userId },
-      { $set: updateSet },
+      { $set: { preferences: nextPrefs } },
       { new: true, runValidators: true }
     ).lean();
 
