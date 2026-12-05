@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Check, Minus, Moon, Plus } from "lucide-react";
+import { triggerHaptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import {
   WORKOUT_FEELS,
@@ -117,6 +118,7 @@ export function WorkoutSessionSheet({
   const handleToggleExercise = (name: string) => {
     const target = exercises.find((e) => e.name === name);
     if (!target) return;
+    triggerHaptic(target.done ? "light" : "medium");
     onUpdateLog({
       isRestDay: false,
       workout: {
@@ -128,6 +130,7 @@ export function WorkoutSessionSheet({
   };
 
   const handleStepWeight = (name: string, delta: number) => {
+    triggerHaptic("light");
     const target = exercises.find((e) => e.name === name);
     const current = target?.weightKg ?? 0;
     const nextWeight = Math.max(0, Math.round((current + delta) * 10) / 10);
@@ -158,6 +161,7 @@ export function WorkoutSessionSheet({
 
   const handleToggleComplete = () => {
     const nextCompleted = !dailyLog.workout.completed;
+    triggerHaptic(nextCompleted ? "success" : "light");
     onUpdateLog({
       isRestDay: false,
       workout: {

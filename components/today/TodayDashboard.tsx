@@ -19,6 +19,7 @@ import {
   Utensils,
 } from "lucide-react";
 import { toast } from "sonner";
+import { triggerHaptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import {
   DAY_NAMES_FULL,
@@ -273,6 +274,7 @@ export function TodayDashboard() {
 
   const handleToggleEssential = (label: string) => {
     const exists = completedEssentials.includes(label);
+    triggerHaptic(exists ? "light" : "medium");
     const next = exists
       ? completedEssentials.filter((e) => e !== label)
       : [...completedEssentials, label];
@@ -282,6 +284,7 @@ export function TodayDashboard() {
   const handleQuickCompleteWorkout = (e: React.MouseEvent) => {
     e.stopPropagation();
     const nextCompleted = !dailyLog.workout.completed;
+    triggerHaptic(nextCompleted ? "success" : "light");
     const hasSplitOverride =
       Boolean(dailyLog.workout.splitName?.trim()) &&
       dailyLog.workout.splitName.trim().toLowerCase() !==
@@ -317,6 +320,7 @@ export function TodayDashboard() {
   };
 
   const handleToggleFocusItem = (item: UnifiedFocusItem) => {
+    triggerHaptic(item.done ? "light" : "medium");
     if (item.kind === "work") {
       updateWorkTask.mutate({
         id: item.id,

@@ -27,6 +27,7 @@ import {
   WifiOff,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { triggerHaptic } from "@/lib/haptics";
 import { InstallPrompt } from "@/components/InstallPrompt";
 import { QuickAddSheet } from "@/components/QuickAddSheet";
 import { useOnlineSync } from "@/hooks/useOnlineSync";
@@ -409,11 +410,14 @@ export function AppShell({ children, user, signOutAction }: AppShellProps) {
 
           {/* Floating Quick-Add (+) Button in Bottom-Right Thumb Zone */}
           {!isUtilityPage && (
-            <div className="pointer-events-none fixed inset-x-0 bottom-[4.5rem] z-30 lg:bottom-6 lg:left-[220px]">
+            <div className="pointer-events-none fixed inset-x-0 bottom-[5rem] z-30 lg:bottom-6 lg:left-[220px]">
               <div className="mx-auto flex max-w-xl justify-end px-4">
                 <button
                   type="button"
-                  onClick={() => setQuickAddOpen(true)}
+                  onClick={() => {
+                    triggerHaptic("light");
+                    setQuickAddOpen(true);
+                  }}
                   aria-label="Quick Add"
                   className={cn(
                     "pointer-events-auto flex h-14 w-14 items-center justify-center rounded-full shadow-lg transition-transform duration-100 active:scale-[0.94]",
@@ -429,7 +433,7 @@ export function AppShell({ children, user, signOutAction }: AppShellProps) {
           {/* Mobile 4-Tab Translucent Bottom Bar */}
           <nav
             aria-label="Primary navigation"
-            className="shrink-0 z-30 m-0 p-0 border-t border-zinc-800/60 bg-zinc-950/90 backdrop-blur-xl lg:hidden"
+            className="shrink-0 z-30 m-0 pt-0.5 pb-[max(0.5rem,min(env(safe-area-inset-bottom),0.75rem))] border-t border-zinc-800/60 bg-zinc-950/90 backdrop-blur-xl lg:hidden"
           >
             <div className="mx-auto grid h-14 max-w-xl grid-cols-4 items-center px-2">
               {APP_TABS.map((tab) => {
@@ -438,6 +442,7 @@ export function AppShell({ children, user, signOutAction }: AppShellProps) {
                   <Link
                     key={tab.id}
                     href={tab.href}
+                    onClick={() => triggerHaptic("light")}
                     className={cn(
                       "flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl transition-transform duration-100 active:scale-[0.95]",
                       isActive ? tab.accentText : "text-zinc-500"

@@ -13,6 +13,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { triggerHaptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import { STUDY_ITEM_TYPES, type StudyItemType } from "@/lib/study-utils";
 import {
@@ -228,6 +229,7 @@ export function PrepWorkspace() {
   };
 
   const handleToggleDone = (item: StudyItemDTO) => {
+    triggerHaptic(item.done ? "light" : "medium");
     updateItem.mutate({
       id: item._id,
       data: {
@@ -238,6 +240,7 @@ export function PrepWorkspace() {
   };
 
   const handleTogglePinToday = (item: StudyItemDTO) => {
+    triggerHaptic("light");
     updateItem.mutate({
       id: item._id,
       data: {

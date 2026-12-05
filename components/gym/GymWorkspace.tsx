@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { triggerHaptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import {
   DAY_NAMES_FULL,
@@ -169,6 +170,7 @@ export function GymWorkspace() {
   const handleToggleExercise = (name: string) => {
     const target = exercises.find((ex) => ex.name === name);
     if (!target) return;
+    triggerHaptic(target.done ? "light" : "medium");
     upsertDailyLog.mutate({
       isRestDay: false,
       workout: {
@@ -180,6 +182,7 @@ export function GymWorkspace() {
   };
 
   const handleStepWeight = (name: string, delta: number) => {
+    triggerHaptic("light");
     const target = exercises.find((ex) => ex.name === name);
     const current = target?.weightKg ?? 0;
     const nextWeight = Math.max(0, Math.round((current + delta) * 10) / 10);
@@ -221,6 +224,7 @@ export function GymWorkspace() {
 
   const handleFinishWorkout = () => {
     const nextCompleted = !dailyLog.workout.completed;
+    triggerHaptic(nextCompleted ? "success" : "light");
     upsertDailyLog.mutate({
       isRestDay: false,
       workout: {
@@ -265,6 +269,7 @@ export function GymWorkspace() {
   };
 
   const handleTapStaple = (staple: MealStaple) => {
+    triggerHaptic("medium");
     upsertDailyLog.mutate({
       loggedMeals: [
         ...dailyLog.loggedMeals,

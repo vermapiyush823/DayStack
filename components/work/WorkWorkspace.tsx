@@ -9,6 +9,7 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
+import { triggerHaptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import { WORK_TASK_BUCKETS, type WorkTaskBucket } from "@/lib/work-utils";
 import {
@@ -137,6 +138,7 @@ export function WorkWorkspace() {
   };
 
   const handleToggleDone = (task: WorkTaskDTO) => {
+    triggerHaptic(task.done ? "light" : "medium");
     updateTask.mutate({
       id: task._id,
       data: {
