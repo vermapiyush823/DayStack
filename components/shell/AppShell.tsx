@@ -410,7 +410,7 @@ export function AppShell({ children, user, signOutAction }: AppShellProps) {
 
           {/* Floating Quick-Add (+) Button in Bottom-Right Thumb Zone */}
           {!isUtilityPage && (
-            <div className="pointer-events-none fixed inset-x-0 bottom-[5rem] z-30 lg:bottom-6 lg:left-[220px]">
+            <div className="pointer-events-none fixed inset-x-0 bottom-[4.5rem] z-30 lg:bottom-6 lg:left-[220px]">
               <div className="mx-auto flex max-w-xl justify-end px-4">
                 <button
                   type="button"
@@ -433,9 +433,9 @@ export function AppShell({ children, user, signOutAction }: AppShellProps) {
           {/* Mobile 4-Tab Translucent Bottom Bar */}
           <nav
             aria-label="Primary navigation"
-            className="shrink-0 z-30 m-0 pt-0.5 pb-[max(0.5rem,min(env(safe-area-inset-bottom),0.75rem))] border-t border-zinc-800/60 bg-zinc-950/90 backdrop-blur-xl lg:hidden"
+            className="shrink-0 z-30 m-0 pt-0.5 pb-1.5 border-t border-zinc-800/60 bg-zinc-950/90 backdrop-blur-xl lg:hidden"
           >
-            <div className="mx-auto grid h-14 max-w-xl grid-cols-4 items-center px-2">
+            <div className="mx-auto grid h-12 max-w-xl grid-cols-4 items-center px-2">
               {APP_TABS.map((tab) => {
                 const isActive = !isUtilityPage && activeTab === tab.id;
                 return (
