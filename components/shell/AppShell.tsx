@@ -213,7 +213,7 @@ export function AppShell({ children, user, signOutAction }: AppShellProps) {
         <ShortcutParamsReader onQuickAdd={handleShortcutQuickAdd} />
       </Suspense>
 
-      <div className="fixed inset-0 flex w-full overflow-hidden bg-[#09090B] text-zinc-100 select-none touch-manipulation [-webkit-tap-highlight-color:transparent]">
+      <div className="flex h-[100dvh] w-full overflow-hidden bg-[#09090B] text-zinc-100 select-none touch-manipulation [-webkit-tap-highlight-color:transparent]">
         {/* Slim Desktop Left Navigation Rail (220px) */}
         <aside className="hidden lg:flex lg:w-[220px] lg:shrink-0 lg:flex-col lg:border-r lg:border-zinc-800/60 lg:bg-zinc-950">
           <div className="flex h-16 items-center gap-2.5 px-5 border-b border-zinc-800/60">
@@ -433,7 +433,7 @@ export function AppShell({ children, user, signOutAction }: AppShellProps) {
           {/* Mobile 4-Tab Translucent Bottom Bar */}
           <nav
             aria-label="Primary navigation"
-            className="shrink-0 z-30 m-0 pt-0.5 pb-1.5 border-t border-zinc-800/60 bg-zinc-950/90 backdrop-blur-xl lg:hidden"
+            className="fixed inset-x-0 bottom-0 z-30 m-0 pt-0.5 pb-1.5 border-t border-zinc-800/60 bg-zinc-950/90 backdrop-blur-xl lg:hidden"
           >
             <div className="mx-auto grid h-12 max-w-xl grid-cols-4 items-center px-2">
               {APP_TABS.map((tab) => {
