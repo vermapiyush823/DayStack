@@ -41,7 +41,7 @@ export default function DashboardLayout({
   return (
     <Suspense
       fallback={
-        <div className="flex h-[100dvh] items-center justify-center bg-[#09090B] font-mono text-xs text-zinc-500">
+        <div className="fixed inset-0 flex items-center justify-center bg-[#09090B] font-mono text-xs text-zinc-500">
           Loading DayStack...
         </div>
       }

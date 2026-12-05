@@ -50,9 +50,9 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`dark ${inter.variable} ${jetbrainsMono.variable} h-[100dvh] overflow-hidden antialiased`}
+      className={`dark ${inter.variable} ${jetbrainsMono.variable} h-full overflow-hidden antialiased`}
     >
-      <body className="h-[100dvh] overflow-hidden overscroll-y-none bg-[#09090B] text-zinc-100 flex flex-col">
+      <body className="h-full w-full overflow-hidden overscroll-none bg-[#09090B] text-zinc-100 flex flex-col">
         <QueryProvider>
           {children}
           <Toaster

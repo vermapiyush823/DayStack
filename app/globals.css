@@ -77,8 +77,11 @@
   body {
     @apply font-sans bg-[#09090B] text-foreground antialiased;
     color-scheme: dark;
-    overscroll-behavior-y: none;
-    height: 100dvh;
+    overscroll-behavior: none;
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
     overflow: hidden;
   }
 
