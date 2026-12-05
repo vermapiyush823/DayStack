@@ -3,6 +3,39 @@ import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 
 const providers: NextAuthConfig["providers"] = [
+  Credentials({
+    id: "admin-credentials",
+    name: "Admin Login",
+    credentials: {
+      username: {
+        label: "Username",
+        type: "text",
+        placeholder: "admin",
+      },
+      password: {
+        label: "Password",
+        type: "password",
+      },
+    },
+    async authorize(credentials) {
+      const username =
+        typeof credentials?.username === "string"
+          ? credentials.username.trim()
+          : "";
+      const password =
+        typeof credentials?.password === "string" ? credentials.password : "";
+
+      if (username !== "admin" || password !== "admin") {
+        return null;
+      }
+
+      return {
+        id: "000000000000000000000002",
+        email: "admin@daystack.local",
+        name: "Admin",
+      };
+    },
+  }),
   Google({
     clientId: process.env.AUTH_GOOGLE_ID,
     clientSecret: process.env.AUTH_GOOGLE_SECRET,

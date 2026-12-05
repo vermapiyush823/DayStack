@@ -1,6 +1,14 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { Layers, Briefcase, BookOpen, Dumbbell, Terminal } from "lucide-react";
+import { AuthError } from "next-auth";
+import {
+  Layers,
+  Briefcase,
+  BookOpen,
+  Dumbbell,
+  Lock,
+  Terminal,
+} from "lucide-react";
 import { auth, signIn } from "@/auth";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,6 +42,7 @@ async function LoginCardContent({ searchParams }: LoginPageProps) {
   }
 
   const isDev = process.env.NODE_ENV !== "production";
+  const isCredentialsError = params.error === "CredentialsSignin";
 
   return (
     <Card className="border border-[#27272A] bg-[#18181B] text-zinc-100 shadow-2xl">
@@ -48,10 +57,88 @@ async function LoginCardContent({ searchParams }: LoginPageProps) {
       <CardContent className="space-y-4">
         {params.error && (
           <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
-            Authentication failed ({params.error}). Please verify your OAuth
-            configuration and try again.
+            {isCredentialsError
+              ? "Invalid username or password. Please try again."
+              : `Authentication failed (${params.error}). Please verify your OAuth configuration and try again.`}
           </div>
         )}
+
+        {/* Admin Username & Password Sign-In */}
+        <form
+          action={async (formData: FormData) => {
+            "use server";
+            try {
+              await signIn("admin-credentials", {
+                username: formData.get("username"),
+                password: formData.get("password"),
+                redirectTo: callbackUrl,
+              });
+            } catch (error) {
+              if (error instanceof AuthError) {
+                const errUrl = new URL("/login", "http://localhost");
+                errUrl.searchParams.set(
+                  "error",
+                  error.type || "CredentialsSignin"
+                );
+                if (callbackUrl !== "/") {
+                  errUrl.searchParams.set("callbackUrl", callbackUrl);
+                }
+                redirect(`${errUrl.pathname}${errUrl.search}`);
+              }
+              throw error;
+            }
+          }}
+          className="space-y-3"
+        >
+          <div className="space-y-1.5">
+            <Label htmlFor="admin-username" className="text-xs text-zinc-400">
+              Username
+            </Label>
+            <Input
+              id="admin-username"
+              name="username"
+              type="text"
+              required
+              autoComplete="username"
+              placeholder="admin"
+              className="h-10 border-[#27272A] bg-[#09090B] text-sm text-zinc-100 placeholder:text-zinc-600"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="admin-password" className="text-xs text-zinc-400">
+              Password
+            </Label>
+            <Input
+              id="admin-password"
+              name="password"
+              type="password"
+              required
+              autoComplete="current-password"
+              placeholder="••••••••"
+              className="h-10 border-[#27272A] bg-[#09090B] text-sm text-zinc-100 placeholder:text-zinc-600"
+            />
+          </div>
+
+          <Button
+            type="submit"
+            className="h-11 w-full gap-2 bg-zinc-50 text-sm font-medium text-zinc-950 hover:bg-zinc-200"
+          >
+            <Lock className="h-4 w-4" />
+            Sign in
+          </Button>
+        </form>
+
+        <div className="relative py-1">
+          <div className="absolute inset-0 flex items-center">
+            <Separator className="bg-[#27272A]" />
+          </div>
+          <div className="relative flex justify-center text-[11px] uppercase tracking-wider">
+            <span className="bg-[#18181B] px-2 font-mono text-zinc-500">
+              Or
+            </span>
+          </div>
+        </div>
 
         <form
           action={async () => {
@@ -61,7 +148,8 @@ async function LoginCardContent({ searchParams }: LoginPageProps) {
         >
           <Button
             type="submit"
-            className="h-11 w-full gap-2.5 bg-zinc-50 text-sm font-medium text-zinc-950 hover:bg-zinc-200"
+            variant="outline"
+            className="h-11 w-full gap-2.5 border-[#27272A] bg-[#09090B] text-sm font-medium text-zinc-200 hover:bg-zinc-900 hover:text-zinc-50"
           >
             <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
               <path

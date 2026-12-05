@@ -27,6 +27,7 @@ export default auth((req) => {
     pathname === "/" ||
     pathname.startsWith("/dashboard") ||
     pathname.startsWith("/study") ||
+    pathname.startsWith("/fitness") ||
     pathname.startsWith("/gym") ||
     pathname.startsWith("/review") ||
     pathname.startsWith("/settings") ||
