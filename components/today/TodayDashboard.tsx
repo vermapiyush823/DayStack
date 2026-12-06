@@ -5,6 +5,7 @@ import Link from "next/link";
 import { format } from "date-fns";
 import { motion, type PanInfo } from "framer-motion";
 import {
+  BarChart3,
   Check,
   ChevronRight,
   CupSoda,
@@ -34,6 +35,7 @@ import {
 } from "@/hooks/useUserPreferences";
 import { useUpdateWorkTask, useWorkTasks } from "@/hooks/useWorkTasks";
 import { WorkoutSessionSheet } from "@/components/gym/WorkoutSessionSheet";
+import { WeeklyProgressSheet } from "@/components/today/WeeklyProgressSheet";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -168,6 +170,7 @@ export function TodayDashboard() {
 
   const [workoutSheetOpen, setWorkoutSheetOpen] = useState(false);
   const [essentialsSheetOpen, setEssentialsSheetOpen] = useState(false);
+  const [progressSheetOpen, setProgressSheetOpen] = useState(false);
   const [newEssentialInput, setNewEssentialInput] = useState("");
 
   const essentials = useMemo(
@@ -390,12 +393,25 @@ export function TodayDashboard() {
 
   return (
     <div className="space-y-5">
-      {/* 1. Hero Progress Card */}
-      <section className="flex items-center justify-between gap-4 rounded-2xl border border-[#27272A] bg-[#18181B] p-4 shadow-sm">
+      {/* 1. Hero Progress Card (Clickable -> Weekly Breakdown Sheet) */}
+      <button
+        type="button"
+        onClick={() => {
+          triggerHaptic("light");
+          setProgressSheetOpen(true);
+        }}
+        className="flex w-full items-center justify-between gap-4 rounded-2xl border border-[#27272A] bg-[#18181B] p-4 text-left shadow-sm transition-transform duration-100 hover:border-zinc-700 active:scale-[0.98]"
+      >
         <div className="space-y-1.5">
-          <p className="font-mono text-xs uppercase tracking-wider text-zinc-400">
-            {formattedDate}
-          </p>
+          <div className="flex items-center gap-2">
+            <p className="font-mono text-xs uppercase tracking-wider text-zinc-400">
+              {formattedDate}
+            </p>
+            <span className="inline-flex items-center gap-1 rounded-md border border-[#27272A] bg-[#09090B] px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+              <BarChart3 className="h-2.5 w-2.5 text-zinc-400" />
+              Week
+            </span>
+          </div>
           <h2 className="text-xl font-bold tracking-tight text-zinc-50">
             {progressPercent === 100
               ? "Day Complete"
@@ -455,7 +471,7 @@ export function TodayDashboard() {
             {progressPercent}%
           </span>
         </div>
-      </section>
+      </button>
 
       {/* 2. Essentials Bubble Row */}
       <section className="space-y-2.5">
@@ -638,6 +654,23 @@ export function TodayDashboard() {
           </div>
         )}
       </section>
+
+      {/* Weekly Progress Bar Graph Sheet */}
+      <WeeklyProgressSheet
+        open={progressSheetOpen}
+        onOpenChange={setProgressSheetOpen}
+        localToday={localToday}
+        essentialsCount={essentials.length}
+        todaySummary={{
+          completedCount,
+          totalCount,
+          progressPercent,
+        }}
+        weeklySplit={weeklySplit}
+        fitnessHeatmap={dailyData?.heatmap ?? {}}
+        workTasks={workData?.tasks ?? []}
+        studyItems={studyData?.items ?? []}
+      />
 
       {/* Workout Checklist Sheet */}
       <WorkoutSessionSheet
